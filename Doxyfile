@@ -1,0 +1,41 @@
+# Configurazione di Doxygen per IsItFree? - Uni Room Booking.
+# Uso (da questa cartella):  doxygen Doxyfile
+# La documentazione HTML viene creata in docs/html (aprire docs/html/index.html).
+# Le opzioni non elencate qui mantengono il valore predefinito di Doxygen.
+
+PROJECT_NAME           = "IsItFree? - Uni Room Booking"
+PROJECT_BRIEF          = "Prenotazione delle aule universitarie - Gruppo 01"
+OUTPUT_DIRECTORY       = docs
+OUTPUT_LANGUAGE        = Italian
+
+# Sorgenti da documentare
+INPUT                  = README.md src/main/java
+INPUT_ENCODING         = UTF-8
+FILE_PATTERNS          = *.java *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+
+# Linguaggio e formato dei commenti
+OPTIMIZE_OUTPUT_JAVA   = YES
+MARKDOWN_SUPPORT       = YES
+JAVADOC_AUTOBRIEF      = NO
+
+# Si documentano le interfacce pubbliche: i membri privati restano fuori
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+HIDE_UNDOC_MEMBERS     = NO
+SORT_MEMBER_DOCS       = NO
+
+# Avvisi utili per trovare i commenti mancanti o incompleti
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES
+
+# Formati di uscita
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+
+# Diagrammi: impostare YES solo se Graphviz è installato
+HAVE_DOT               = NO

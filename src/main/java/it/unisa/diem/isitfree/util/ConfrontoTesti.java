@@ -2,10 +2,12 @@
  * @file ConfrontoTesti.java
  * @brief Definisce la classe di utilità ConfrontoTesti.
  * @author Federica Salerno
- * @date 4 dicembre 2026
- * @version 1.0
+ * @date 9 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.util;
+
+import java.util.Locale;
 
 /**
  * @brief Regole di confronto tra testi usate in tutta l'applicazione.
@@ -16,6 +18,8 @@ package it.unisa.diem.isitfree.util;
  * una volta sola e richiamati dalle entità e dai criteri di ricerca.
  *
  * In tutti i confronti gli spazi iniziali e finali non sono significativi.
+ * Maiuscole e minuscole sono rese uguali con le regole di `Locale.ROOT`, così il
+ * risultato non dipende dalla lingua del sistema.
  *
  * La classe non ha stato e non può essere istanziata: offre solo metodi statici.
  *
@@ -28,6 +32,18 @@ public final class ConfrontoTesti {
      */
     private ConfrontoTesti() {
         throw new UnsupportedOperationException("Classe di utilità: non istanziabile");
+    }
+
+    /**
+     * @brief Porta un testo nella forma usata per i confronti.
+     *
+     * @pre `testo != null`
+     *
+     * @param[in] testo Testo da normalizzare.
+     * @return Il testo senza spazi iniziali e finali, in minuscolo.
+     */
+    private static String normalizza(String testo) {
+        return testo.trim().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -45,7 +61,7 @@ public final class ConfrontoTesti {
      * @see #contiene(String, String)
      */
     public static boolean uguali(String a, String b) {
-        throw new UnsupportedOperationException("Da implementare");
+        return normalizza(a).equals(normalizza(b));
     }
 
     /**
@@ -64,7 +80,7 @@ public final class ConfrontoTesti {
      * @see #uguali(String, String)
      */
     public static boolean contiene(String testo, String parte) {
-        throw new UnsupportedOperationException("Da implementare");
+        return normalizza(testo).contains(normalizza(parte));
     }
 
     /**
@@ -79,6 +95,6 @@ public final class ConfrontoTesti {
      * @see #uguali(String, String)
      */
     public static boolean vuoto(String testo) {
-        throw new UnsupportedOperationException("Da implementare");
+        return testo == null || testo.trim().isEmpty();
     }
 }

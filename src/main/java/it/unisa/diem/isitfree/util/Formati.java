@@ -2,14 +2,17 @@
  * @file Formati.java
  * @brief Definisce la classe di utilità Formati.
  * @author Federica Salerno
- * @date 4 dicembre 2026
- * @version 1.0
+ * @date 9 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.util;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @brief Conversione tra testi e valori (date, orari, numeri interi).
@@ -24,6 +27,24 @@ import java.util.Optional;
  * @see ConfrontoTesti
  */
 public final class Formati {
+
+    /** @brief Formato con cui sono scritte le date (gg/mm/aaaa). */
+    private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+
+    /** @brief Formato con cui sono scritti gli orari (hh:mm). */
+    private static final DateTimeFormatter FORMATO_ORA = DateTimeFormatter.ofPattern("HH:mm");
+
+    /** @brief Forma di un orario digitato: una o due cifre per l'ora, due per i minuti. */
+    private static final Pattern MODELLO_ORA = Pattern.compile("([0-9]{1,2}):([0-9]{2})");
+
+    /** @brief Forma di un intero digitato: segno facoltativo e almeno una cifra. */
+    private static final Pattern MODELLO_INTERO = Pattern.compile("[+-]?[0-9]+");
+
+    /** @brief Ora più alta accettata da leggiOra(). */
+    private static final int ORA_MASSIMA = 23;
+
+    /** @brief Minuto più alto accettato da leggiOra(). */
+    private static final int MINUTO_MASSIMO = 59;
 
     /**
      * @brief Costruttore privato: la classe non deve essere istanziata.
@@ -44,7 +65,7 @@ public final class Formati {
      * @see #ora(LocalTime)
      */
     public static String data(LocalDate data) {
-        throw new UnsupportedOperationException("Da implementare");
+        return FORMATO_DATA.format(data);
     }
 
     /**
@@ -60,7 +81,7 @@ public final class Formati {
      * @see #leggiOra(String)
      */
     public static String ora(LocalTime ora) {
-        throw new UnsupportedOperationException("Da implementare");
+        return FORMATO_ORA.format(ora);
     }
 
     /**
@@ -77,7 +98,19 @@ public final class Formati {
      * @see #leggiIntero(String)
      */
     public static Optional<LocalTime> leggiOra(String testo) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (testo == null) {
+            return Optional.empty();
+        }
+        Matcher parti = MODELLO_ORA.matcher(testo.trim());
+        if (!parti.matches()) {
+            return Optional.empty();
+        }
+        int ore = Integer.parseInt(parti.group(1));
+        int minuti = Integer.parseInt(parti.group(2));
+        if (ore > ORA_MASSIMA || minuti > MINUTO_MASSIMO) {
+            return Optional.empty();
+        }
+        return Optional.of(LocalTime.of(ore, minuti));
     }
 
     /**
@@ -90,10 +123,23 @@ public final class Formati {
      *
      * @param[in] testo Testo digitato; può essere `null`.
      * @return Il numero letto, oppure un risultato vuoto se `testo` è `null`,
-     *         vuoto o non rappresenta un numero intero (es. `"12,5"`, `"dieci"`).
+     *         vuoto o non rappresenta un numero intero (es. `"12,5"`, `"dieci"`),
+     *         oppure se il numero è fuori dall'intervallo del tipo `int`.
      * @see #leggiOra(String)
      */
     public static Optional<Integer> leggiIntero(String testo) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (testo == null) {
+            return Optional.empty();
+        }
+        String cifre = testo.trim();
+        if (!MODELLO_INTERO.matcher(cifre).matches()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Integer.valueOf(cifre));
+        } catch (NumberFormatException e) {
+            // il numero non è rappresentabile come int
+            return Optional.empty();
+        }
     }
 }

@@ -2,11 +2,18 @@
  * @file Aula.java
  * @brief Definisce la classe Aula.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
+
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -31,6 +38,25 @@ import java.util.Set;
  * @see DatiNonValidiException
  */
 public class Aula {
+
+    /** @brief Nome del campo codice nelle segnalazioni di errore. */
+    private static final String CAMPO_CODICE = "codice";
+
+    /** @brief Nome del campo nome nelle segnalazioni di errore. */
+    private static final String CAMPO_NOME = "nome";
+
+    /** @brief Nome del campo edificio nelle segnalazioni di errore. */
+    private static final String CAMPO_EDIFICIO = "edificio";
+
+    /** @brief Nome del campo capienza nelle segnalazioni di errore. */
+    private static final String CAMPO_CAPIENZA = "capienza";
+
+    /** @brief Motivo di errore per un campo obbligatorio vuoto. */
+    private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
+
+    /** @brief Motivo di errore per una capienza non maggiore di zero. */
+    private static final String MOTIVO_CAPIENZA_NON_POSITIVA =
+            "inserire un numero intero maggiore di zero";
 
     private final String codice;
     private String nome;
@@ -61,7 +87,42 @@ public class Aula {
      */
     public Aula(String codice, String nome, String edificio, int piano, int capienza,
             Set<Dotazione> dotazioni) throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        if (ConfrontoTesti.vuoto(codice)) {
+            errori.put(CAMPO_CODICE, MOTIVO_OBBLIGATORIO);
+        }
+        if (ConfrontoTesti.vuoto(nome)) {
+            errori.put(CAMPO_NOME, MOTIVO_OBBLIGATORIO);
+        }
+        if (ConfrontoTesti.vuoto(edificio)) {
+            errori.put(CAMPO_EDIFICIO, MOTIVO_OBBLIGATORIO);
+        }
+        if (capienza <= 0) {
+            errori.put(CAMPO_CAPIENZA, MOTIVO_CAPIENZA_NON_POSITIVA);
+        }
+        if (!errori.isEmpty()) {
+            throw new DatiNonValidiException(errori);
+        }
+        this.codice = codice.trim();
+        this.nome = nome.trim();
+        this.edificio = edificio.trim();
+        this.piano = piano;
+        this.capienza = capienza;
+        this.dotazioni = copiaNonModificabile(dotazioni);
+    }
+
+    /**
+     * @brief Copia un insieme di dotazioni in un insieme non modificabile.
+     *
+     * @pre `origine != null`
+     *
+     * @param[in] origine Insieme da copiare; può essere vuoto.
+     * @return Una copia non modificabile, indipendente da `origine`.
+     */
+    private static Set<Dotazione> copiaNonModificabile(Set<Dotazione> origine) {
+        Set<Dotazione> copia = EnumSet.noneOf(Dotazione.class);
+        copia.addAll(origine);
+        return Collections.unmodifiableSet(copia);
     }
 
     /**
@@ -70,7 +131,7 @@ public class Aula {
      * @see #haCodice(String)
      */
     public String getCodice() {
-        throw new UnsupportedOperationException("Da implementare");
+        return codice;
     }
 
     /**
@@ -78,7 +139,7 @@ public class Aula {
      * @return Il nome, mai vuoto.
      */
     public String getNome() {
-        throw new UnsupportedOperationException("Da implementare");
+        return nome;
     }
 
     /**
@@ -86,7 +147,7 @@ public class Aula {
      * @return L'edificio, mai vuoto.
      */
     public String getEdificio() {
-        throw new UnsupportedOperationException("Da implementare");
+        return edificio;
     }
 
     /**
@@ -94,7 +155,7 @@ public class Aula {
      * @return Il piano (zero per il piano terra, negativo per i piani interrati).
      */
     public int getPiano() {
-        throw new UnsupportedOperationException("Da implementare");
+        return piano;
     }
 
     /**
@@ -102,7 +163,7 @@ public class Aula {
      * @return Il numero di posti, sempre maggiore di zero.
      */
     public int getCapienza() {
-        throw new UnsupportedOperationException("Da implementare");
+        return capienza;
     }
 
     /**
@@ -112,7 +173,7 @@ public class Aula {
      * @see #possiede(Set<Dotazione>)
      */
     public Set<Dotazione> getDotazioni() {
-        throw new UnsupportedOperationException("Da implementare");
+        return dotazioni;
     }
 
     /**
@@ -129,7 +190,7 @@ public class Aula {
      * @see Archivio#trovaAula(String)
      */
     public boolean haCodice(String codice) {
-        throw new UnsupportedOperationException("Da implementare");
+        return ConfrontoTesti.uguali(this.codice, codice);
     }
 
     /**
@@ -143,7 +204,7 @@ public class Aula {
      * @see CriteriAule#soddisfa(Aula)
      */
     public boolean possiede(Set<Dotazione> richieste) {
-        throw new UnsupportedOperationException("Da implementare");
+        return dotazioni.containsAll(richieste);
     }
 
     /**
@@ -158,7 +219,10 @@ public class Aula {
      * @see #aggiornaDa(Aula)
      */
     public Set<Dotazione> dotazioniRimosseIn(Aula aggiornata) {
-        throw new UnsupportedOperationException("Da implementare");
+        Set<Dotazione> rimosse = EnumSet.noneOf(Dotazione.class);
+        rimosse.addAll(dotazioni);
+        rimosse.removeAll(aggiornata.dotazioni);
+        return Collections.unmodifiableSet(rimosse);
     }
 
     /**
@@ -177,7 +241,11 @@ public class Aula {
      * @see #dotazioniRimosseIn(Aula)
      */
     public void aggiornaDa(Aula aggiornata) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.nome = aggiornata.nome;
+        this.edificio = aggiornata.edificio;
+        this.piano = aggiornata.piano;
+        this.capienza = aggiornata.capienza;
+        this.dotazioni = aggiornata.dotazioni;
     }
 
     /**
@@ -195,7 +263,13 @@ public class Aula {
      */
     @Override
     public boolean equals(Object altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (this == altro) {
+            return true;
+        }
+        if (altro == null || getClass() != altro.getClass()) {
+            return false;
+        }
+        return haCodice(((Aula) altro).codice);
     }
 
     /**
@@ -209,6 +283,6 @@ public class Aula {
      */
     @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Da implementare");
+        return codice.toLowerCase(Locale.ROOT).hashCode();
     }
 }

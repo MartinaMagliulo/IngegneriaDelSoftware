@@ -2,10 +2,12 @@
  * @file CriteriDocenti.java
  * @brief Definisce la classe CriteriDocenti.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
+
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
 
 /**
  * @brief Criteri di ricerca dei docenti impostati dall'Operatore.
@@ -34,6 +36,18 @@ public class CriteriDocenti {
     }
 
     /**
+     * @brief Trasforma il testo di un criterio nel valore da memorizzare.
+     *
+     * @param[in] testo Testo digitato dall'Operatore; può essere `null`.
+     * @return `null` se `testo` è `null`, vuoto o fatto di soli spazi (criterio
+     *         non impostato); altrimenti `testo` stesso.
+     * @see it.unisa.diem.isitfree.util.ConfrontoTesti#vuoto(String)
+     */
+    private static String criterioTestuale(String testo) {
+        return ConfrontoTesti.vuoto(testo) ? null : testo;
+    }
+
+    /**
      * @brief Imposta la ricerca per cognome (FI2.8).
      *
      * @param[in] cognome Testo che il cognome deve contenere (corrispondenza
@@ -43,7 +57,7 @@ public class CriteriDocenti {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#contiene(String, String)
      */
     public void setCognome(String cognome) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.cognome = criterioTestuale(cognome);
     }
 
     /**
@@ -56,7 +70,7 @@ public class CriteriDocenti {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#contiene(String, String)
      */
     public void setNome(String nome) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.nome = criterioTestuale(nome);
     }
 
     /**
@@ -69,7 +83,7 @@ public class CriteriDocenti {
      * @see Docente#haEmail(String)
      */
     public void setEmail(String email) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.email = criterioTestuale(email);
     }
 
     /**
@@ -79,7 +93,7 @@ public class CriteriDocenti {
      * @see #setCognome(String)
      */
     public String getCognome() {
-        throw new UnsupportedOperationException("Da implementare");
+        return cognome;
     }
 
     /**
@@ -89,7 +103,7 @@ public class CriteriDocenti {
      * @see #setNome(String)
      */
     public String getNome() {
-        throw new UnsupportedOperationException("Da implementare");
+        return nome;
     }
 
     /**
@@ -99,7 +113,7 @@ public class CriteriDocenti {
      * @see #setEmail(String)
      */
     public String getEmail() {
-        throw new UnsupportedOperationException("Da implementare");
+        return email;
     }
 
     /**
@@ -115,6 +129,8 @@ public class CriteriDocenti {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#contiene(String, String)
      */
     public boolean soddisfa(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        return (cognome == null || ConfrontoTesti.contiene(docente.getCognome(), cognome))
+                && (nome == null || ConfrontoTesti.contiene(docente.getNome(), nome))
+                && (email == null || docente.haEmail(email));
     }
 }

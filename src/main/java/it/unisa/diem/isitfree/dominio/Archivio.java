@@ -2,13 +2,23 @@
  * @file Archivio.java
  * @brief Definisce la classe Archivio.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * @brief Archivio in memoria di aule, docenti e prenotazioni.
@@ -25,6 +35,12 @@ import java.util.Optional;
  * Le operazioni che modificano l'archivio hanno precondizioni, che i gestori
  * verificano prima di chiamarle. Se una precondizione è comunque violata,
  * l'operazione solleva `IllegalArgumentException` e l'archivio non è modificato.
+ * Un elemento è presente nell'archivio se ne contiene uno uguale secondo
+ * `equals`.
+ *
+ * Le liste interne non sono tenute in ordine, perché aule, docenti e
+ * prenotazioni possono essere modificati con `aggiornaDa` dopo l'inserimento:
+ * l'ordine è calcolato ogni volta che una lista è restituita.
  *
  * @invariant I codici delle aule sono univoci, senza distinguere maiuscole e
  *            minuscole (FI1.2).
@@ -43,8 +59,64 @@ import java.util.Optional;
  */
 public class Archivio {
 
+    /** @brief Ordine delle aule: per codice, senza distinguere maiuscole e minuscole. */
+    private static final Comparator<Aula> ORDINE_AULE =
+            Comparator.comparing((Aula aula) -> aula.getCodice().toLowerCase(Locale.ROOT));
+
+    /** @brief Messaggio per una lista mancante. */
+    private static final String MESSAGGIO_LISTA_MANCANTE = "La lista non può essere null";
+
+    /** @brief Messaggio per un elemento mancante in una lista. */
+    private static final String MESSAGGIO_ELEMENTO_MANCANTE = "La lista contiene un elemento null";
+
+    /** @brief Messaggio per due aule con lo stesso codice. */
+    private static final String MESSAGGIO_AULA_DUPLICATA = "Due aule hanno lo stesso codice";
+
+    /** @brief Messaggio per due docenti con la stessa e-mail. */
+    private static final String MESSAGGIO_DOCENTE_DUPLICATO = "Due docenti hanno la stessa e-mail";
+
+    /** @brief Messaggio per due prenotazioni con lo stesso identificativo. */
+    private static final String MESSAGGIO_PRENOTAZIONE_DUPLICATA =
+            "Due prenotazioni hanno lo stesso identificativo";
+
+    /** @brief Messaggio per una prenotazione che riferisce aula o docente assenti. */
+    private static final String MESSAGGIO_RIFERIMENTO_MANCANTE =
+            "Una prenotazione riferisce un'aula o un docente non presenti nell'archivio";
+
+    /** @brief Messaggio per due prenotazioni in conflitto. */
+    private static final String MESSAGGIO_CONFLITTO = "Due prenotazioni sono in conflitto";
+
+    /** @brief Messaggio per un'aula nulla o con un codice già presente. */
+    private static final String MESSAGGIO_AULA_NON_AGGIUNGIBILE =
+            "L'aula manca o il suo codice è già presente nell'archivio";
+
+    /** @brief Messaggio per un'aula assente o con prenotazioni. */
+    private static final String MESSAGGIO_AULA_NON_RIMOVIBILE =
+            "L'aula non è presente nell'archivio oppure ha prenotazioni";
+
+    /** @brief Messaggio per un docente nullo o con un'e-mail già presente. */
+    private static final String MESSAGGIO_DOCENTE_NON_AGGIUNGIBILE =
+            "Il docente manca o la sua e-mail è già presente nell'archivio";
+
+    /** @brief Messaggio per un docente assente o con prenotazioni. */
+    private static final String MESSAGGIO_DOCENTE_NON_RIMOVIBILE =
+            "Il docente non è presente nell'archivio oppure ha prenotazioni";
+
+    /** @brief Messaggio per una prenotazione già registrata. */
+    private static final String MESSAGGIO_PRENOTAZIONE_GIA_PRESENTE =
+            "La prenotazione è già presente nell'archivio";
+
+    /** @brief Messaggio per una prenotazione da rimuovere che non è registrata. */
+    private static final String MESSAGGIO_PRENOTAZIONE_ASSENTE =
+            "La prenotazione non è presente nell'archivio";
+
+    /** @brief Aule registrate, in ordine di inserimento. */
     private final List<Aula> aule;
+
+    /** @brief Docenti registrati, in ordine di inserimento. */
     private final List<Docente> docenti;
+
+    /** @brief Prenotazioni registrate, in ordine di inserimento. */
     private final List<Prenotazione> prenotazioni;
 
     /**
@@ -66,7 +138,98 @@ public class Archivio {
      * @see #conflittiCon(Prenotazione)
      */
     public Archivio(List<Aula> aule, List<Docente> docenti, List<Prenotazione> prenotazioni) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (aule == null || docenti == null || prenotazioni == null) {
+            throw new IllegalArgumentException(MESSAGGIO_LISTA_MANCANTE);
+        }
+        List<Aula> copiaAule = new ArrayList<>(aule);
+        List<Docente> copiaDocenti = new ArrayList<>(docenti);
+        List<Prenotazione> copiaPrenotazioni = new ArrayList<>(prenotazioni);
+        verificaSenzaDuplicati(copiaAule, MESSAGGIO_AULA_DUPLICATA);
+        verificaSenzaDuplicati(copiaDocenti, MESSAGGIO_DOCENTE_DUPLICATO);
+        verificaSenzaDuplicati(copiaPrenotazioni, MESSAGGIO_PRENOTAZIONE_DUPLICATA);
+        Set<Aula> insiemeAule = new HashSet<>(copiaAule);
+        Set<Docente> insiemeDocenti = new HashSet<>(copiaDocenti);
+        for (Prenotazione p : copiaPrenotazioni) {
+            verificaRiferimenti(p, insiemeAule, insiemeDocenti);
+        }
+        verificaSenzaConflitti(copiaPrenotazioni);
+        this.aule = copiaAule;
+        this.docenti = copiaDocenti;
+        this.prenotazioni = copiaPrenotazioni;
+    }
+
+    // ------------------------------------------------------- metodi di aiuto
+
+    /**
+     * @brief Restituisce una copia ordinata e non modificabile di una lista.
+     *
+     * @param[in] elementi Lista da copiare; non è modificata.
+     * @param[in] ordine Criterio di ordinamento.
+     * @return La copia ordinata, non modificabile.
+     */
+    private static <T> List<T> ordinata(List<T> elementi, Comparator<? super T> ordine) {
+        List<T> copia = new ArrayList<>(elementi);
+        copia.sort(ordine);
+        return Collections.unmodifiableList(copia);
+    }
+
+    /**
+     * @brief Controlla che una lista non contenga `null` né elementi uguali.
+     *
+     * @param[in] elementi Lista da controllare.
+     * @param[in] messaggio Messaggio dell'eccezione in caso di elementi uguali.
+     * @throws IllegalArgumentException se un elemento è `null` o due elementi
+     *         sono uguali secondo `equals`.
+     */
+    private static <T> void verificaSenzaDuplicati(List<T> elementi, String messaggio) {
+        Set<T> visti = new HashSet<>();
+        for (T elemento : elementi) {
+            if (elemento == null) {
+                throw new IllegalArgumentException(MESSAGGIO_ELEMENTO_MANCANTE);
+            }
+            if (!visti.add(elemento)) {
+                throw new IllegalArgumentException(messaggio);
+            }
+        }
+    }
+
+    /**
+     * @brief Controlla che aula e docente di una prenotazione siano presenti (NF7).
+     *
+     * @param[in] p Prenotazione da controllare.
+     * @param[in] aule Aule in cui cercare l'aula della prenotazione.
+     * @param[in] docenti Docenti in cui cercare il docente della prenotazione.
+     * @throws IllegalArgumentException se l'aula o il docente mancano.
+     */
+    private static void verificaRiferimenti(Prenotazione p, Collection<Aula> aule,
+            Collection<Docente> docenti) {
+        if (!aule.contains(p.getAula()) || !docenti.contains(p.getDocente())) {
+            throw new IllegalArgumentException(MESSAGGIO_RIFERIMENTO_MANCANTE);
+        }
+    }
+
+    /**
+     * @brief Controlla che nessuna coppia di prenotazioni sia in conflitto (NF6).
+     *
+     * Confronta solo le prenotazioni della stessa data, le sole che possono
+     * sovrapporsi.
+     *
+     * @param[in] elenco Prenotazioni da controllare.
+     * @throws IllegalArgumentException se due prenotazioni sono in conflitto.
+     * @see Prenotazione#inConflittoCon(Prenotazione)
+     */
+    private static void verificaSenzaConflitti(Collection<Prenotazione> elenco) {
+        Map<LocalDate, List<Prenotazione>> perData = new HashMap<>();
+        for (Prenotazione p : elenco) {
+            List<Prenotazione> stessoGiorno = perData.computeIfAbsent(
+                    p.getIntervallo().getData(), data -> new ArrayList<>());
+            for (Prenotazione altra : stessoGiorno) {
+                if (p.inConflittoCon(altra)) {
+                    throw new IllegalArgumentException(MESSAGGIO_CONFLITTO);
+                }
+            }
+            stessoGiorno.add(p);
+        }
     }
 
     // ------------------------------------------------------------------ aule
@@ -79,7 +242,7 @@ public class Archivio {
      * @see CriteriAule#soddisfa(Aula)
      */
     public List<Aula> getAule() {
-        throw new UnsupportedOperationException("Da implementare");
+        return ordinata(aule, ORDINE_AULE);
     }
 
     /**
@@ -93,7 +256,12 @@ public class Archivio {
      * @see Aula#haCodice(String)
      */
     public Optional<Aula> trovaAula(String codice) {
-        throw new UnsupportedOperationException("Da implementare");
+        for (Aula aula : aule) {
+            if (aula.haCodice(codice)) {
+                return Optional.of(aula);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -109,7 +277,10 @@ public class Archivio {
      * @see #rimuoviAula(Aula)
      */
     public void aggiungiAula(Aula aula) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (aula == null || trovaAula(aula.getCodice()).isPresent()) {
+            throw new IllegalArgumentException(MESSAGGIO_AULA_NON_AGGIUNGIBILE);
+        }
+        aule.add(aula);
     }
 
     /**
@@ -125,7 +296,10 @@ public class Archivio {
      * @see #aggiungiAula(Aula)
      */
     public void rimuoviAula(Aula aula) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (aula == null || !aule.contains(aula) || !prenotazioniDi(aula).isEmpty()) {
+            throw new IllegalArgumentException(MESSAGGIO_AULA_NON_RIMOVIBILE);
+        }
+        aule.remove(aula);
     }
 
     // --------------------------------------------------------------- docenti
@@ -139,7 +313,7 @@ public class Archivio {
      * @see CriteriDocenti#soddisfa(Docente)
      */
     public List<Docente> getDocenti() {
-        throw new UnsupportedOperationException("Da implementare");
+        return ordinata(docenti, Comparator.<Docente>naturalOrder());
     }
 
     /**
@@ -153,7 +327,12 @@ public class Archivio {
      * @see Docente#haEmail(String)
      */
     public Optional<Docente> trovaDocente(String email) {
-        throw new UnsupportedOperationException("Da implementare");
+        for (Docente docente : docenti) {
+            if (docente.haEmail(email)) {
+                return Optional.of(docente);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -169,7 +348,10 @@ public class Archivio {
      * @see #rimuoviDocente(Docente)
      */
     public void aggiungiDocente(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (docente == null || trovaDocente(docente.getEmail()).isPresent()) {
+            throw new IllegalArgumentException(MESSAGGIO_DOCENTE_NON_AGGIUNGIBILE);
+        }
+        docenti.add(docente);
     }
 
     /**
@@ -186,7 +368,10 @@ public class Archivio {
      * @see #aggiungiDocente(Docente)
      */
     public void rimuoviDocente(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (docente == null || !docenti.contains(docente) || !prenotazioniDi(docente).isEmpty()) {
+            throw new IllegalArgumentException(MESSAGGIO_DOCENTE_NON_RIMOVIBILE);
+        }
+        docenti.remove(docente);
     }
 
     // ---------------------------------------------------------- prenotazioni
@@ -199,7 +384,7 @@ public class Archivio {
      * @see FiltroPrenotazioni#soddisfa(Prenotazione)
      */
     public List<Prenotazione> getPrenotazioni() {
-        throw new UnsupportedOperationException("Da implementare");
+        return ordinata(prenotazioni, Comparator.<Prenotazione>naturalOrder());
     }
 
     /**
@@ -214,7 +399,13 @@ public class Archivio {
      * @see #prenotazioniDi(Docente)
      */
     public List<Prenotazione> prenotazioniDi(Aula aula) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Prenotazione> risultato = new ArrayList<>();
+        for (Prenotazione p : prenotazioni) {
+            if (p.getAula().equals(aula)) {
+                risultato.add(p);
+            }
+        }
+        return ordinata(risultato, Comparator.<Prenotazione>naturalOrder());
     }
 
     /**
@@ -229,7 +420,13 @@ public class Archivio {
      * @see #prenotazioniDi(Aula)
      */
     public List<Prenotazione> prenotazioniDi(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Prenotazione> risultato = new ArrayList<>();
+        for (Prenotazione p : prenotazioni) {
+            if (p.getDocente().equals(docente)) {
+                risultato.add(p);
+            }
+        }
+        return ordinata(risultato, Comparator.<Prenotazione>naturalOrder());
     }
 
     /**
@@ -252,7 +449,13 @@ public class Archivio {
      * @see #aggiungiPrenotazioni(List<Prenotazione>)
      */
     public List<Prenotazione> conflittiCon(Prenotazione candidata) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Prenotazione> risultato = new ArrayList<>();
+        for (Prenotazione p : prenotazioni) {
+            if (p.inConflittoCon(candidata)) {
+                risultato.add(p);
+            }
+        }
+        return ordinata(risultato, Comparator.<Prenotazione>naturalOrder());
     }
 
     /**
@@ -268,7 +471,19 @@ public class Archivio {
      * @see CriteriAule#soddisfa(Aula)
      */
     public List<Aula> auleLibere(Intervallo intervallo) {
-        throw new UnsupportedOperationException("Da implementare");
+        Set<Aula> occupate = new HashSet<>();
+        for (Prenotazione p : prenotazioni) {
+            if (p.getIntervallo().siSovrappone(intervallo)) {
+                occupate.add(p.getAula());
+            }
+        }
+        List<Aula> libere = new ArrayList<>();
+        for (Aula aula : getAule()) {
+            if (!occupate.contains(aula)) {
+                libere.add(aula);
+            }
+        }
+        return Collections.unmodifiableList(libere);
     }
 
     /**
@@ -291,7 +506,25 @@ public class Archivio {
      * @see #rimuoviPrenotazioni(List<Prenotazione>)
      */
     public void aggiungiPrenotazioni(List<Prenotazione> nuove) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (nuove == null) {
+            throw new IllegalArgumentException(MESSAGGIO_LISTA_MANCANTE);
+        }
+        List<Prenotazione> copia = new ArrayList<>(nuove);
+        verificaSenzaDuplicati(copia, MESSAGGIO_PRENOTAZIONE_DUPLICATA);
+        Set<Prenotazione> presenti = new HashSet<>(prenotazioni);
+        for (Prenotazione p : copia) {
+            if (presenti.contains(p)) {
+                throw new IllegalArgumentException(MESSAGGIO_PRENOTAZIONE_GIA_PRESENTE);
+            }
+            verificaRiferimenti(p, aule, docenti);
+            for (Prenotazione registrata : prenotazioni) {
+                if (registrata.inConflittoCon(p)) {
+                    throw new IllegalArgumentException(MESSAGGIO_CONFLITTO);
+                }
+            }
+        }
+        verificaSenzaConflitti(copia);
+        prenotazioni.addAll(copia);
     }
 
     /**
@@ -308,6 +541,15 @@ public class Archivio {
      * @see #aggiungiPrenotazioni(List<Prenotazione>)
      */
     public void rimuoviPrenotazioni(List<Prenotazione> daRimuovere) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (daRimuovere == null) {
+            throw new IllegalArgumentException(MESSAGGIO_LISTA_MANCANTE);
+        }
+        Set<Prenotazione> presenti = new HashSet<>(prenotazioni);
+        for (Prenotazione p : daRimuovere) {
+            if (p == null || !presenti.contains(p)) {
+                throw new IllegalArgumentException(MESSAGGIO_PRENOTAZIONE_ASSENTE);
+            }
+        }
+        prenotazioni.removeAll(new HashSet<>(daRimuovere));
     }
 }

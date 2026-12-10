@@ -2,10 +2,17 @@
  * @file Docente.java
  * @brief Definisce la classe Docente.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
+
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
+
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * @brief Docente che può essere responsabile di una prenotazione (ED2.1).
@@ -27,6 +34,31 @@ package it.unisa.diem.isitfree.dominio;
  */
 public class Docente implements Comparable<Docente> {
 
+    /** @brief Nome del campo e-mail nelle segnalazioni di errore. */
+    private static final String CAMPO_EMAIL = "email";
+
+    /** @brief Nome del campo nome nelle segnalazioni di errore. */
+    private static final String CAMPO_NOME = "nome";
+
+    /** @brief Nome del campo cognome nelle segnalazioni di errore. */
+    private static final String CAMPO_COGNOME = "cognome";
+
+    /** @brief Motivo di errore per un campo obbligatorio vuoto. */
+    private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
+
+    /** @brief Motivo di errore per un indirizzo e-mail malformato. */
+    private static final String MOTIVO_EMAIL_NON_VALIDA =
+            "formato non valido (es. nome.cognome@unisa.it)";
+
+    /**
+     * @brief Forma richiesta per l'indirizzo e-mail (FI2.3).
+     *
+     * Parte locale non vuota, una sola chiocciola, dominio fatto di almeno due
+     * parti non vuote separate da punti; nessuno spazio.
+     */
+    private static final Pattern FORMATO_EMAIL =
+            Pattern.compile("[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+");
+
     private final String email;
     private String nome;
     private String cognome;
@@ -46,7 +78,37 @@ public class Docente implements Comparable<Docente> {
      * @see DatiNonValidiException
      */
     public Docente(String email, String nome, String cognome) throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        if (ConfrontoTesti.vuoto(email)) {
+            errori.put(CAMPO_EMAIL, MOTIVO_OBBLIGATORIO);
+        } else if (!FORMATO_EMAIL.matcher(email.trim()).matches()) {
+            errori.put(CAMPO_EMAIL, MOTIVO_EMAIL_NON_VALIDA);
+        }
+        if (ConfrontoTesti.vuoto(nome)) {
+            errori.put(CAMPO_NOME, MOTIVO_OBBLIGATORIO);
+        }
+        if (ConfrontoTesti.vuoto(cognome)) {
+            errori.put(CAMPO_COGNOME, MOTIVO_OBBLIGATORIO);
+        }
+        if (!errori.isEmpty()) {
+            throw new DatiNonValidiException(errori);
+        }
+        this.email = email.trim();
+        this.nome = nome.trim();
+        this.cognome = cognome.trim();
+    }
+
+    /**
+     * @brief Restituisce la forma di un testo usata per ordinare e confrontare.
+     *
+     * @pre `testo != null`
+     *
+     * @param[in] testo Testo già privo di spazi iniziali e finali.
+     * @return Il testo in minuscolo, con le regole di `Locale.ROOT` usate da
+     *         ConfrontoTesti.
+     */
+    private static String chiave(String testo) {
+        return testo.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -55,7 +117,7 @@ public class Docente implements Comparable<Docente> {
      * @see #haEmail(String)
      */
     public String getEmail() {
-        throw new UnsupportedOperationException("Da implementare");
+        return email;
     }
 
     /**
@@ -63,7 +125,7 @@ public class Docente implements Comparable<Docente> {
      * @return Il nome, mai vuoto.
      */
     public String getNome() {
-        throw new UnsupportedOperationException("Da implementare");
+        return nome;
     }
 
     /**
@@ -71,7 +133,7 @@ public class Docente implements Comparable<Docente> {
      * @return Il cognome, mai vuoto.
      */
     public String getCognome() {
-        throw new UnsupportedOperationException("Da implementare");
+        return cognome;
     }
 
     /**
@@ -87,7 +149,7 @@ public class Docente implements Comparable<Docente> {
      * @see Archivio#trovaDocente(String)
      */
     public boolean haEmail(String email) {
-        throw new UnsupportedOperationException("Da implementare");
+        return ConfrontoTesti.uguali(this.email, email);
     }
 
     /**
@@ -104,7 +166,8 @@ public class Docente implements Comparable<Docente> {
      * @see Docente#Docente(String, String, String)
      */
     public void aggiornaDa(Docente aggiornato) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.nome = aggiornato.nome;
+        this.cognome = aggiornato.cognome;
     }
 
     /**
@@ -125,7 +188,14 @@ public class Docente implements Comparable<Docente> {
      */
     @Override
     public int compareTo(Docente altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        int risultato = chiave(cognome).compareTo(chiave(altro.cognome));
+        if (risultato == 0) {
+            risultato = chiave(nome).compareTo(chiave(altro.nome));
+        }
+        if (risultato == 0) {
+            risultato = chiave(email).compareTo(chiave(altro.email));
+        }
+        return risultato;
     }
 
     /**
@@ -134,7 +204,10 @@ public class Docente implements Comparable<Docente> {
      * Due oggetti rappresentano lo stesso docente se hanno lo stesso indirizzo
      * e-mail, senza distinguere maiuscole e minuscole (FI2.2). Il risultato è
      * coerente con compareTo(): è `true` esattamente quando compareTo()
-     * restituisce zero.
+     * restituisce zero, se i due docenti hanno anche lo stesso nome e cognome
+     * (come avviene sempre tra i docenti dell'archivio, che hanno e-mail
+     * diverse). Un docente e la sua candidata con nome o cognome diversi sono
+     * uguali, ma compareTo() li ordina per cognome e nome.
      *
      * @param[in] altro Oggetto da confrontare; può essere `null`.
      * @return `true` se `altro` è un docente con la stessa e-mail; `false`
@@ -145,7 +218,13 @@ public class Docente implements Comparable<Docente> {
      */
     @Override
     public boolean equals(Object altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (this == altro) {
+            return true;
+        }
+        if (altro == null || getClass() != altro.getClass()) {
+            return false;
+        }
+        return haEmail(((Docente) altro).email);
     }
 
     /**
@@ -159,6 +238,6 @@ public class Docente implements Comparable<Docente> {
      */
     @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Da implementare");
+        return chiave(email).hashCode();
     }
 }

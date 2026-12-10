@@ -2,10 +2,12 @@
  * @file Messaggio.java
  * @brief Definisce la classe Messaggio.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.notifiche;
+
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
 
 /**
  * @brief Messaggio di posta elettronica pronto per essere inviato.
@@ -22,6 +24,10 @@ package it.unisa.diem.isitfree.notifiche;
  * @see ServizioPosta#invia(Messaggio)
  */
 public final class Messaggio {
+
+    /** @brief Messaggio dell'eccezione per un messaggio incompleto. */
+    private static final String MESSAGGIO_INCOMPLETO =
+            "Destinatario e oggetto non possono essere vuoti e il corpo non può essere null";
 
     private final String destinatario;
     private final String oggetto;
@@ -41,7 +47,12 @@ public final class Messaggio {
      * @see CompositoreMessaggi
      */
     public Messaggio(String destinatario, String oggetto, String corpo) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (ConfrontoTesti.vuoto(destinatario) || ConfrontoTesti.vuoto(oggetto) || corpo == null) {
+            throw new IllegalArgumentException(MESSAGGIO_INCOMPLETO);
+        }
+        this.destinatario = destinatario;
+        this.oggetto = oggetto;
+        this.corpo = corpo;
     }
 
     /**
@@ -50,7 +61,7 @@ public final class Messaggio {
      * @see EsitoInvio
      */
     public String getDestinatario() {
-        throw new UnsupportedOperationException("Da implementare");
+        return destinatario;
     }
 
     /**
@@ -58,7 +69,7 @@ public final class Messaggio {
      * @return L'oggetto, mai vuoto.
      */
     public String getOggetto() {
-        throw new UnsupportedOperationException("Da implementare");
+        return oggetto;
     }
 
     /**
@@ -66,6 +77,6 @@ public final class Messaggio {
      * @return Il corpo del messaggio, mai `null`.
      */
     public String getCorpo() {
-        throw new UnsupportedOperationException("Da implementare");
+        return corpo;
     }
 }

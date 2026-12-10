@@ -2,10 +2,12 @@
  * @file FiltroPrenotazioni.java
  * @brief Definisce la classe FiltroPrenotazioni.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
+
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
 
 /**
  * @brief Filtri sulle prenotazioni impostati dall'Operatore.
@@ -46,7 +48,7 @@ public class FiltroPrenotazioni {
      * @see #getAula()
      */
     public void setAula(Aula aula) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.aula = aula;
     }
 
     /**
@@ -57,7 +59,7 @@ public class FiltroPrenotazioni {
      * @see #getDocente()
      */
     public void setDocente(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.docente = docente;
     }
 
     /**
@@ -71,7 +73,7 @@ public class FiltroPrenotazioni {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#contiene(String, String)
      */
     public void setDenominazione(String denominazione) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.denominazione = ConfrontoTesti.vuoto(denominazione) ? null : denominazione;
     }
 
     /**
@@ -81,7 +83,7 @@ public class FiltroPrenotazioni {
      * @see #setAula(Aula)
      */
     public Aula getAula() {
-        throw new UnsupportedOperationException("Da implementare");
+        return aula;
     }
 
     /**
@@ -91,7 +93,7 @@ public class FiltroPrenotazioni {
      * @see #setDocente(Docente)
      */
     public Docente getDocente() {
-        throw new UnsupportedOperationException("Da implementare");
+        return docente;
     }
 
     /**
@@ -101,7 +103,7 @@ public class FiltroPrenotazioni {
      * @see #setDenominazione(String)
      */
     public String getDenominazione() {
-        throw new UnsupportedOperationException("Da implementare");
+        return denominazione;
     }
 
     /**
@@ -120,6 +122,9 @@ public class FiltroPrenotazioni {
      * @see Prenotazione#getDenominazione()
      */
     public boolean soddisfa(Prenotazione p) {
-        throw new UnsupportedOperationException("Da implementare");
+        return (aula == null || aula.equals(p.getAula()))
+                && (docente == null || docente.equals(p.getDocente()))
+                && (denominazione == null
+                        || ConfrontoTesti.contiene(p.getDenominazione(), denominazione));
     }
 }

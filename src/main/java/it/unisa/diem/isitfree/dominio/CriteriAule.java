@@ -2,11 +2,15 @@
  * @file CriteriAule.java
  * @brief Definisce la classe CriteriAule.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
+
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Set;
 
 /**
@@ -29,6 +33,13 @@ import java.util.Set;
  */
 public class CriteriAule {
 
+    /** @brief Nome del campo capienza minima nelle segnalazioni di errore. */
+    private static final String CAMPO_CAPIENZA_MINIMA = "capienzaMinima";
+
+    /** @brief Motivo di errore per una capienza minima non maggiore di zero. */
+    private static final String MOTIVO_CAPIENZA_NON_POSITIVA =
+            "inserire un numero intero maggiore di zero";
+
     private String nome;
     private String codice;
     private String edificio;
@@ -46,6 +57,18 @@ public class CriteriAule {
     }
 
     /**
+     * @brief Trasforma il testo di un criterio nel valore da memorizzare.
+     *
+     * @param[in] testo Testo digitato dall'Operatore; può essere `null`.
+     * @return `null` se `testo` è `null`, vuoto o fatto di soli spazi (criterio
+     *         non impostato); altrimenti `testo` stesso.
+     * @see it.unisa.diem.isitfree.util.ConfrontoTesti#vuoto(String)
+     */
+    private static String criterioTestuale(String testo) {
+        return ConfrontoTesti.vuoto(testo) ? null : testo;
+    }
+
+    /**
      * @brief Imposta la ricerca per nome (FI1.8).
      *
      * @param[in] nome Testo che il nome dell'aula deve contenere
@@ -55,7 +78,7 @@ public class CriteriAule {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#contiene(String, String)
      */
     public void setNome(String nome) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.nome = criterioTestuale(nome);
     }
 
     /**
@@ -68,7 +91,7 @@ public class CriteriAule {
      * @see Aula#haCodice(String)
      */
     public void setCodice(String codice) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.codice = criterioTestuale(codice);
     }
 
     /**
@@ -81,7 +104,7 @@ public class CriteriAule {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#uguali(String, String)
      */
     public void setEdificio(String edificio) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.edificio = criterioTestuale(edificio);
     }
 
     /**
@@ -92,7 +115,7 @@ public class CriteriAule {
      * @see #getPiano()
      */
     public void setPiano(Integer piano) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.piano = piano;
     }
 
     /**
@@ -109,7 +132,10 @@ public class CriteriAule {
      * @see DatiNonValidiException
      */
     public void setCapienzaMinima(Integer valore) throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        if (valore != null && valore <= 0) {
+            throw new DatiNonValidiException(CAMPO_CAPIENZA_MINIMA, MOTIVO_CAPIENZA_NON_POSITIVA);
+        }
+        this.capienzaMinima = valore;
     }
 
     /**
@@ -124,7 +150,13 @@ public class CriteriAule {
      * @see Aula#possiede(Set<Dotazione>)
      */
     public void setDotazioni(Set<Dotazione> dotazioni) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (dotazioni == null || dotazioni.isEmpty()) {
+            this.dotazioni = null;
+        } else {
+            Set<Dotazione> copia = EnumSet.noneOf(Dotazione.class);
+            copia.addAll(dotazioni);
+            this.dotazioni = Collections.unmodifiableSet(copia);
+        }
     }
 
     /**
@@ -134,7 +166,7 @@ public class CriteriAule {
      * @see #setNome(String)
      */
     public String getNome() {
-        throw new UnsupportedOperationException("Da implementare");
+        return nome;
     }
 
     /**
@@ -144,7 +176,7 @@ public class CriteriAule {
      * @see #setCodice(String)
      */
     public String getCodice() {
-        throw new UnsupportedOperationException("Da implementare");
+        return codice;
     }
 
     /**
@@ -154,7 +186,7 @@ public class CriteriAule {
      * @see #setEdificio(String)
      */
     public String getEdificio() {
-        throw new UnsupportedOperationException("Da implementare");
+        return edificio;
     }
 
     /**
@@ -164,7 +196,7 @@ public class CriteriAule {
      * @see #setPiano(Integer)
      */
     public Integer getPiano() {
-        throw new UnsupportedOperationException("Da implementare");
+        return piano;
     }
 
     /**
@@ -174,7 +206,7 @@ public class CriteriAule {
      * @see #setCapienzaMinima(Integer)
      */
     public Integer getCapienzaMinima() {
-        throw new UnsupportedOperationException("Da implementare");
+        return capienzaMinima;
     }
 
     /**
@@ -184,7 +216,7 @@ public class CriteriAule {
      * @see #setDotazioni(Set<Dotazione>)
      */
     public Set<Dotazione> getDotazioni() {
-        throw new UnsupportedOperationException("Da implementare");
+        return dotazioni;
     }
 
     /**
@@ -204,6 +236,11 @@ public class CriteriAule {
      * @see it.unisa.diem.isitfree.util.ConfrontoTesti#contiene(String, String)
      */
     public boolean soddisfa(Aula aula) {
-        throw new UnsupportedOperationException("Da implementare");
+        return (nome == null || ConfrontoTesti.contiene(aula.getNome(), nome))
+                && (codice == null || aula.haCodice(codice))
+                && (edificio == null || ConfrontoTesti.uguali(aula.getEdificio(), edificio))
+                && (piano == null || aula.getPiano() == piano.intValue())
+                && (capienzaMinima == null || aula.getCapienza() >= capienzaMinima.intValue())
+                && (dotazioni == null || aula.possiede(dotazioni));
     }
 }

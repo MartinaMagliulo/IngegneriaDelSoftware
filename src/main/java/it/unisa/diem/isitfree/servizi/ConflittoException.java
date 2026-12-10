@@ -2,8 +2,8 @@
  * @file ConflittoException.java
  * @brief Definisce l'eccezione ConflittoException.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 11 dicembre 2026
+ * @version 1.1
  **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -48,8 +48,8 @@ public class ConflittoException extends Exception {
     /**
      * @brief Crea l'eccezione con le prenotazioni in conflitto.
      *
-     * @pre `conflitti != null 
-     * @pre !conflitti.isEmpty()`
+     * @pre `conflitti != null`
+     * @pre `!conflitti.isEmpty()`
      * @post `getConflitti()` restituisce una copia non modificabile della
      *       lista ricevuta, con gli stessi elementi e nello stesso ordine.
      *       Le modifiche strutturali successive alla lista originale non
@@ -64,17 +64,20 @@ public class ConflittoException extends Exception {
      * @see it.unisa.diem.isitfree.dominio.Archivio#conflittiCon(Prenotazione)
      */
     public ConflittoException(List<Prenotazione> conflitti) {
-        super("La prenotazione si sovrappone a " + conflitti.size()
-                + " prenotazioni esistenti");
+        super(conflitti.size() == 1
+                ? "La prenotazione si sovrappone a una prenotazione esistente"
+                : "La prenotazione si sovrappone a " + conflitti.size()
+                        + " prenotazioni esistenti");
         this.conflitti = Collections.unmodifiableList(new ArrayList<>(conflitti));
     }
 
     /**
      * @brief Restituisce le prenotazioni esistenti in conflitto con quella richiesta.
      *
-     * @return Lista non modificabile, ordinata per data e ora di inizio, contenente le prenotazioni in conflitto,
-     *         nello stesso ordine in cui sono state passate al costruttore (con
-     *         almeno un elemento).
+     * @return Lista non modificabile delle prenotazioni in conflitto, con
+     *         almeno un elemento, nello stesso ordine in cui sono state
+     *         passate al costruttore (GestorePrenotazioni le passa ordinate per
+     *         data e ora di inizio).
      * @see Prenotazione#inConflittoCon(Prenotazione)
      */
     public List<Prenotazione> getConflitti() {

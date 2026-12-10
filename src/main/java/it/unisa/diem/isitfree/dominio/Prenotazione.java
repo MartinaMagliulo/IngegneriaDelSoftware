@@ -2,12 +2,17 @@
  * @file Prenotazione.java
  * @brief Definisce la classe Prenotazione.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
+import it.unisa.diem.isitfree.util.ConfrontoTesti;
+
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,6 +40,21 @@ import java.util.UUID;
  * @see DatiNonValidiException
  */
 public class Prenotazione implements Comparable<Prenotazione> {
+
+    /** @brief Nome del campo aula nelle segnalazioni di errore. */
+    private static final String CAMPO_AULA = "aula";
+
+    /** @brief Nome del campo docente nelle segnalazioni di errore. */
+    private static final String CAMPO_DOCENTE = "docente";
+
+    /** @brief Nome del campo tipo di attività nelle segnalazioni di errore. */
+    private static final String CAMPO_TIPO = "tipo";
+
+    /** @brief Nome del campo denominazione nelle segnalazioni di errore. */
+    private static final String CAMPO_DENOMINAZIONE = "denominazione";
+
+    /** @brief Motivo di errore per un campo obbligatorio vuoto o non selezionato. */
+    private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
 
     private final UUID id;
     private Aula aula;
@@ -68,7 +88,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      */
     public Prenotazione(Aula aula, Docente docente, TipoAttivita tipo, String denominazione,
             Intervallo intervallo, Serie serie) throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        this(UUID.randomUUID(), aula, docente, tipo, denominazione, intervallo, serie);
     }
 
     /**
@@ -98,7 +118,40 @@ public class Prenotazione implements Comparable<Prenotazione> {
     public Prenotazione(UUID id, Aula aula, Docente docente, TipoAttivita tipo,
             String denominazione, Intervallo intervallo, Serie serie)
             throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        if (aula == null) {
+            errori.put(CAMPO_AULA, MOTIVO_OBBLIGATORIO);
+        }
+        if (docente == null) {
+            errori.put(CAMPO_DOCENTE, MOTIVO_OBBLIGATORIO);
+        }
+        if (tipo == null) {
+            errori.put(CAMPO_TIPO, MOTIVO_OBBLIGATORIO);
+        }
+        if (ConfrontoTesti.vuoto(denominazione)) {
+            errori.put(CAMPO_DENOMINAZIONE, MOTIVO_OBBLIGATORIO);
+        }
+        if (!errori.isEmpty()) {
+            throw new DatiNonValidiException(errori);
+        }
+        this.id = id;
+        this.aula = aula;
+        this.docente = docente;
+        this.tipo = tipo;
+        this.denominazione = denominazione.trim();
+        this.intervallo = intervallo;
+        this.serie = serie;
+    }
+
+    /**
+     * @brief Restituisce il codice dell'aula nella forma usata per ordinare.
+     *
+     * @return Il codice dell'aula in minuscolo, così l'ordine non distingue
+     *         maiuscole e minuscole, come l'elenco delle aule.
+     * @see #compareTo(Prenotazione)
+     */
+    private String chiaveAula() {
+        return aula.getCodice().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -106,7 +159,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @return L'identificativo univoco (ED3.1).
      */
     public UUID getId() {
-        throw new UnsupportedOperationException("Da implementare");
+        return id;
     }
 
     /**
@@ -115,7 +168,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see Aula
      */
     public Aula getAula() {
-        throw new UnsupportedOperationException("Da implementare");
+        return aula;
     }
 
     /**
@@ -124,7 +177,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see Docente
      */
     public Docente getDocente() {
-        throw new UnsupportedOperationException("Da implementare");
+        return docente;
     }
 
     /**
@@ -133,7 +186,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see TipoAttivita
      */
     public TipoAttivita getTipo() {
-        throw new UnsupportedOperationException("Da implementare");
+        return tipo;
     }
 
     /**
@@ -141,7 +194,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @return La denominazione, mai vuota.
      */
     public String getDenominazione() {
-        throw new UnsupportedOperationException("Da implementare");
+        return denominazione;
     }
 
     /**
@@ -150,7 +203,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see Intervallo
      */
     public Intervallo getIntervallo() {
-        throw new UnsupportedOperationException("Da implementare");
+        return intervallo;
     }
 
     /**
@@ -160,7 +213,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see #inSerie()
      */
     public Optional<Serie> getSerie() {
-        throw new UnsupportedOperationException("Da implementare");
+        return Optional.ofNullable(serie);
     }
 
     /**
@@ -173,7 +226,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see #getSerie()
      */
     public boolean inSerie() {
-        throw new UnsupportedOperationException("Da implementare");
+        return serie != null;
     }
 
     /**
@@ -195,7 +248,9 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see Archivio#conflittiCon(Prenotazione)
      */
     public boolean inConflittoCon(Prenotazione altra) {
-        throw new UnsupportedOperationException("Da implementare");
+        return !id.equals(altra.id)
+                && intervallo.siSovrappone(altra.intervallo)
+                && (aula.equals(altra.aula) || docente.equals(altra.docente));
     }
 
     /**
@@ -212,7 +267,7 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see #getIntervallo()
      */
     public boolean iniziataPrimaDi(LocalDateTime istante) {
-        throw new UnsupportedOperationException("Da implementare");
+        return intervallo.iniziaPrimaDi(istante);
     }
 
     /**
@@ -230,7 +285,11 @@ public class Prenotazione implements Comparable<Prenotazione> {
      * @see Archivio#conflittiCon(Prenotazione)
      */
     public void aggiornaDa(Prenotazione aggiornata) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.aula = aggiornata.aula;
+        this.docente = aggiornata.docente;
+        this.tipo = aggiornata.tipo;
+        this.denominazione = aggiornata.denominazione;
+        this.intervallo = aggiornata.intervallo;
     }
 
     /**
@@ -251,7 +310,17 @@ public class Prenotazione implements Comparable<Prenotazione> {
      */
     @Override
     public int compareTo(Prenotazione altra) {
-        throw new UnsupportedOperationException("Da implementare");
+        int risultato = intervallo.getData().compareTo(altra.intervallo.getData());
+        if (risultato == 0) {
+            risultato = intervallo.getOraInizio().compareTo(altra.intervallo.getOraInizio());
+        }
+        if (risultato == 0) {
+            risultato = chiaveAula().compareTo(altra.chiaveAula());
+        }
+        if (risultato == 0) {
+            risultato = id.compareTo(altra.id);
+        }
+        return risultato;
     }
 
     /**
@@ -259,7 +328,11 @@ public class Prenotazione implements Comparable<Prenotazione> {
      *
      * Due oggetti rappresentano la stessa prenotazione se hanno lo stesso
      * identificativo (ED3.1): la candidata di una modifica è quindi uguale
-     * all'originale. Il risultato è coerente con compareTo().
+     * all'originale. Il risultato è coerente con compareTo(): se compareTo()
+     * restituisce zero le due prenotazioni sono uguali. Non vale il contrario
+     * per una candidata con data, ora di inizio o aula diverse
+     * dall'originale: è uguale all'originale, ma compareTo() le ordina secondo
+     * quei dati.
      *
      * @param[in] altro Oggetto da confrontare; può essere `null`.
      * @return `true` se `altro` è una prenotazione con lo stesso identificativo;
@@ -271,7 +344,13 @@ public class Prenotazione implements Comparable<Prenotazione> {
      */
     @Override
     public boolean equals(Object altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (this == altro) {
+            return true;
+        }
+        if (altro == null || getClass() != altro.getClass()) {
+            return false;
+        }
+        return id.equals(((Prenotazione) altro).id);
     }
 
     /**
@@ -285,6 +364,6 @@ public class Prenotazione implements Comparable<Prenotazione> {
      */
     @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Da implementare");
+        return id.hashCode();
     }
 }

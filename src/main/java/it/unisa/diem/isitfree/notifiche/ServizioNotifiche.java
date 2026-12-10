@@ -2,23 +2,30 @@
  * @file ServizioNotifiche.java
  * @brief Definisce la classe ServizioNotifiche.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  **/
 package it.unisa.diem.isitfree.notifiche;
 
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @brief Decide a chi scrivere dopo un'operazione e raccoglie l'esito degli invii (BF6).
  *
  * Contiene le decisioni: chi deve ricevere un'e-mail, quante e-mail servono,
  * in quali casi non si invia nulla. Il testo è affidato a {@link CompositoreMessaggi}
- * e la consegna a {@link ServizioPosta}, da cui dipende solo tramite l'interfaccia del :
- * servizio di posta: le decisioni possono quindi essere verificate senza un server di posta reale.
+ * e la consegna a {@link ServizioPosta}: il servizio dipende solo da questa
+ * interfaccia, quindi le decisioni possono essere verificate senza un server
+ * di posta reale.
  *
  * I gestori chiamano questi metodi solo dopo aver salvato l'operazione
  * (FI6.11). Nessun metodo solleva eccezioni per un invio non riuscito:
@@ -26,8 +33,8 @@ import java.util.List;
  * non raggiunti del {@link EsitoInvio} restituito (FI6.12, FI6.13). Un indirizzo che
  * fallisce non impedisce l'invio agli altri.
  *
- * Il momento attuale è letto da un {@link Clock} ricevuto nel costruttore, così nei
- * test si può usare un orologio controllabile.
+ * Il momento attuale è letto da un orologio (`java.time.Clock`) ricevuto nel
+ * costruttore, così nei test si può usare un orologio controllabile.
  *
  * @see ServizioPosta
  * @see CompositoreMessaggi
@@ -57,7 +64,9 @@ public class ServizioNotifiche {
      */
     public ServizioNotifiche(ServizioPosta posta, CompositoreMessaggi compositore,
             Clock orologio) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.posta = posta;
+        this.compositore = compositore;
+        this.orologio = orologio;
     }
 
     /**
@@ -79,7 +88,7 @@ public class ServizioNotifiche {
      * @see EsitoInvio
      */
     public EsitoInvio notificaInserimento(List<Prenotazione> prenotazioni) {
-        throw new UnsupportedOperationException("Da implementare");
+        return invia(Collections.singletonList(compositore.confermaInserimento(prenotazioni)));
     }
 
     /**
@@ -91,7 +100,8 @@ public class ServizioNotifiche {
      *
      * @pre `prenotazione != null && docentePrecedente != null`.
      * @pre  La modifica è già salvata e `prenotazione` contiene i dati aggiornati.
-     * @pre  'docentePrecedente' identifica il docente responsabile della modifica.
+     * @pre  `docentePrecedente` è il docente responsabile della prenotazione
+     *       prima della modifica.
      * @post La prenotazione non è modificata.
      *
      * @param[in] prenotazione Prenotazione dopo la modifica.
@@ -99,13 +109,19 @@ public class ServizioNotifiche {
      *                              coincide con quello attuale se la modifica
      *                              non ha cambiato il docente.
      * @return L'esito, con un indirizzo se il docente non è cambiato e due
-     *         indirizzi se è cambiato.
+     *         indirizzi se è cambiato: prima quello del docente attuale, poi
+     *         quello del docente precedente.
      * @see CompositoreMessaggi#aggiornamento(Prenotazione)
      * @see CompositoreMessaggi#riassegnazione(Prenotazione, Docente)
      * @see EsitoInvio
      */
     public EsitoInvio notificaModifica(Prenotazione prenotazione, Docente docentePrecedente) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Messaggio> messaggi = new ArrayList<>();
+        messaggi.add(compositore.aggiornamento(prenotazione));
+        if (!prenotazione.getDocente().equals(docentePrecedente)) {
+            messaggi.add(compositore.riassegnazione(prenotazione, docentePrecedente));
+        }
+        return invia(messaggi);
     }
 
     /**
@@ -113,7 +129,9 @@ public class ServizioNotifiche {
      *
      * Le prenotazioni già iniziate o passate al momento attuale sono escluse
      * (FI6.7). Le altre sono raggruppate per docente: ogni docente coinvolto
-     * riceve una sola e-mail con le proprie prenotazioni cancellate.
+     * riceve una sola e-mail con le proprie prenotazioni cancellate, in ordine
+     * di data e ora di inizio. Le e-mail sono inviate nell'ordine dei docenti
+     * (per cognome e nome).
      *
      * @pre `prenotazioni != null`; la cancellazione è già salvata.
      * @post Le prenotazioni non sono modificate.
@@ -126,7 +144,25 @@ public class ServizioNotifiche {
      * @see EsitoInvio
      */
     public EsitoInvio notificaCancellazione(List<Prenotazione> prenotazioni) {
-        throw new UnsupportedOperationException("Da implementare");
+        LocalDateTime adesso = LocalDateTime.now(orologio);
+        List<Prenotazione> daComunicare = new ArrayList<>();
+        for (Prenotazione p : prenotazioni) {
+            if (!p.iniziataPrimaDi(adesso)) {
+                daComunicare.add(p);
+            }
+        }
+        daComunicare.sort(Comparator.<Prenotazione>naturalOrder());
+        Map<Docente, List<Prenotazione>> perDocente = new LinkedHashMap<>();
+        for (Prenotazione p : daComunicare) {
+            perDocente.computeIfAbsent(p.getDocente(), d -> new ArrayList<>()).add(p);
+        }
+        List<Docente> docenti = new ArrayList<>(perDocente.keySet());
+        docenti.sort(Comparator.<Docente>naturalOrder());
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Docente docente : docenti) {
+            messaggi.add(compositore.cancellazione(docente, perDocente.get(docente)));
+        }
+        return invia(messaggi);
     }
 
     /**
@@ -149,7 +185,11 @@ public class ServizioNotifiche {
      * @see EsitoInvio
      */
     public EsitoInvio inviaAvvisoStrumentazione(AvvisoStrumentazione avviso) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Docente docente : avviso.getDocenti()) {
+            messaggi.add(compositore.perditaStrumentazione(avviso, docente));
+        }
+        return invia(messaggi);
     }
 
     /**
@@ -174,6 +214,16 @@ public class ServizioNotifiche {
      * @see EsitoInvio#registraNonRaggiunto(String)
      */
     private EsitoInvio invia(List<Messaggio> messaggi) {
-        throw new UnsupportedOperationException("Da implementare");
+        EsitoInvio esito = new EsitoInvio();
+        for (Messaggio messaggio : messaggi) {
+            try {
+                posta.invia(messaggio);
+                esito.registraInviato(messaggio.getDestinatario());
+            } catch (InvioNonRiuscitoException e) {
+                // l'operazione è già salvata: l'errore diventa un dato dell'esito (FI6.12)
+                esito.registraNonRaggiunto(messaggio.getDestinatario());
+            }
+        }
+        return esito;
     }
 }

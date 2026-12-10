@@ -2,12 +2,16 @@
  * @file Settimana.java
  * @brief Definisce la classe Settimana.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -25,6 +29,9 @@ import java.util.List;
  */
 public final class Settimana {
 
+    /** @brief Numero di giorni di una settimana, da lunedì a domenica. */
+    private static final int GIORNI_PER_SETTIMANA = 7;
+
     private final LocalDate lunedi;
 
     /**
@@ -40,7 +47,7 @@ public final class Settimana {
      * @see #getLunedi()
      */
     public Settimana(LocalDate giorno) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.lunedi = giorno.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
     /**
@@ -49,7 +56,7 @@ public final class Settimana {
      * @see #getGiorni()
      */
     public LocalDate getLunedi() {
-        throw new UnsupportedOperationException("Da implementare");
+        return lunedi;
     }
 
     /**
@@ -58,7 +65,19 @@ public final class Settimana {
      * @see #contiene(LocalDate)
      */
     public List<LocalDate> getGiorni() {
-        throw new UnsupportedOperationException("Da implementare");
+        List<LocalDate> giorni = new ArrayList<>(GIORNI_PER_SETTIMANA);
+        for (int i = 0; i < GIORNI_PER_SETTIMANA; i++) {
+            giorni.add(lunedi.plusDays(i));
+        }
+        return Collections.unmodifiableList(giorni);
+    }
+
+    /**
+     * @brief Restituisce l'ultimo giorno della settimana.
+     * @return La data della domenica.
+     */
+    private LocalDate getDomenica() {
+        return lunedi.plusDays(GIORNI_PER_SETTIMANA - 1);
     }
 
     /**
@@ -72,7 +91,7 @@ public final class Settimana {
      * @see #getGiorni()
      */
     public boolean contiene(LocalDate data) {
-        throw new UnsupportedOperationException("Da implementare");
+        return !data.isBefore(lunedi) && !data.isAfter(getDomenica());
     }
 
     /**
@@ -84,7 +103,7 @@ public final class Settimana {
      * @see #successiva()
      */
     public Settimana precedente() {
-        throw new UnsupportedOperationException("Da implementare");
+        return new Settimana(lunedi.minusWeeks(1));
     }
 
     /**
@@ -96,7 +115,7 @@ public final class Settimana {
      * @see #precedente()
      */
     public Settimana successiva() {
-        throw new UnsupportedOperationException("Da implementare");
+        return new Settimana(lunedi.plusWeeks(1));
     }
 
     /**
@@ -113,7 +132,13 @@ public final class Settimana {
      */
     @Override
     public boolean equals(Object altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (this == altro) {
+            return true;
+        }
+        if (altro == null || getClass() != altro.getClass()) {
+            return false;
+        }
+        return lunedi.equals(((Settimana) altro).lunedi);
     }
 
     /**
@@ -126,6 +151,6 @@ public final class Settimana {
      */
     @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Da implementare");
+        return lunedi.hashCode();
     }
 }

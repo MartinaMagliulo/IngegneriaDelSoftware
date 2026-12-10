@@ -2,12 +2,13 @@
  * @file Serie.java
  * @brief Definisce la classe Serie.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +29,16 @@ import java.util.UUID;
  */
 public class Serie {
 
+    /** @brief Nome del campo data di termine nelle segnalazioni di errore. */
+    private static final String CAMPO_DATA_TERMINE = "dataTermine";
+
+    /** @brief Motivo di errore per un valore mancante. */
+    private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
+
+    /** @brief Messaggio dell'eccezione sollevata da dateOccorrenze(). */
+    private static final String MESSAGGIO_DATA_INIZIALE_NON_VALIDA =
+            "La data iniziale manca o è successiva alla data di termine";
+
     private final UUID id;
     private final LocalDate dataTermine;
 
@@ -43,7 +54,7 @@ public class Serie {
      * @see Serie#Serie(UUID, LocalDate)
      */
     public Serie(LocalDate dataTermine) throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        this(UUID.randomUUID(), dataTermine);
     }
 
     /**
@@ -60,7 +71,11 @@ public class Serie {
      * @see Serie#Serie(LocalDate)
      */
     public Serie(UUID id, LocalDate dataTermine) throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        if (dataTermine == null) {
+            throw new DatiNonValidiException(CAMPO_DATA_TERMINE, MOTIVO_OBBLIGATORIO);
+        }
+        this.id = id;
+        this.dataTermine = dataTermine;
     }
 
     /**
@@ -68,7 +83,7 @@ public class Serie {
      * @return L'identificativo, comune a tutte le occorrenze (ED3.2).
      */
     public UUID getId() {
-        throw new UnsupportedOperationException("Da implementare");
+        return id;
     }
 
     /**
@@ -77,7 +92,7 @@ public class Serie {
      * @see #dateOccorrenze(LocalDate)
      */
     public LocalDate getDataTermine() {
-        throw new UnsupportedOperationException("Da implementare");
+        return dataTermine;
     }
 
     /**
@@ -102,7 +117,16 @@ public class Serie {
      * @see Intervallo#conData(LocalDate)
      */
     public List<LocalDate> dateOccorrenze(LocalDate dataIniziale) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (dataIniziale == null || dataIniziale.isAfter(dataTermine)) {
+            throw new IllegalArgumentException(MESSAGGIO_DATA_INIZIALE_NON_VALIDA);
+        }
+        List<LocalDate> date = new ArrayList<>();
+        LocalDate giorno = dataIniziale;
+        while (!giorno.isAfter(dataTermine)) {
+            date.add(giorno);
+            giorno = giorno.plusWeeks(1);
+        }
+        return date;
     }
 
     /**
@@ -120,7 +144,13 @@ public class Serie {
      */
     @Override
     public boolean equals(Object altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (this == altro) {
+            return true;
+        }
+        if (altro == null || getClass() != altro.getClass()) {
+            return false;
+        }
+        return id.equals(((Serie) altro).id);
     }
 
     /**
@@ -133,6 +163,6 @@ public class Serie {
      */
     @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Da implementare");
+        return id.hashCode();
     }
 }

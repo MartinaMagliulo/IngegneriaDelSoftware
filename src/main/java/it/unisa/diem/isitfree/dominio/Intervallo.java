@@ -2,14 +2,17 @@
  * @file Intervallo.java
  * @brief Definisce la classe Intervallo.
  * @author Massimiliano Spadoni
- * @date 5 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * @brief Data e fascia oraria di una prenotazione o di una ricerca di disponibilità.
@@ -29,6 +32,22 @@ import java.time.LocalTime;
  * @see DatiNonValidiException
  */
 public final class Intervallo {
+
+    /** @brief Nome del campo data nelle segnalazioni di errore. */
+    private static final String CAMPO_DATA = "data";
+
+    /** @brief Nome del campo ora di inizio nelle segnalazioni di errore. */
+    private static final String CAMPO_ORA_INIZIO = "oraInizio";
+
+    /** @brief Nome del campo ora di fine nelle segnalazioni di errore. */
+    private static final String CAMPO_ORA_FINE = "oraFine";
+
+    /** @brief Motivo di errore per un valore mancante. */
+    private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
+
+    /** @brief Motivo di errore per un'ora di fine non successiva all'inizio. */
+    private static final String MOTIVO_FINE_NON_SUCCESSIVA =
+            "deve essere successiva all'ora di inizio";
 
     private final LocalDate data;
     private final LocalTime oraInizio;
@@ -51,7 +70,41 @@ public final class Intervallo {
      */
     public Intervallo(LocalDate data, LocalTime oraInizio, LocalTime oraFine)
             throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        if (data == null) {
+            errori.put(CAMPO_DATA, MOTIVO_OBBLIGATORIO);
+        }
+        if (oraInizio == null) {
+            errori.put(CAMPO_ORA_INIZIO, MOTIVO_OBBLIGATORIO);
+        }
+        if (oraFine == null) {
+            errori.put(CAMPO_ORA_FINE, MOTIVO_OBBLIGATORIO);
+        } else if (oraInizio != null && !oraFine.isAfter(oraInizio)) {
+            errori.put(CAMPO_ORA_FINE, MOTIVO_FINE_NON_SUCCESSIVA);
+        }
+        if (!errori.isEmpty()) {
+            throw new DatiNonValidiException(errori);
+        }
+        this.data = data;
+        this.oraInizio = oraInizio;
+        this.oraFine = oraFine;
+    }
+
+    /**
+     * @brief Crea un intervallo con l'orario di un altro, già controllato, in un'altra data.
+     *
+     * Non ripete i controlli: l'orario di `modello` rispetta già le invarianti.
+     *
+     * @pre `data != null && modello != null`
+     *
+     * @param[in] data Giorno del nuovo intervallo.
+     * @param[in] modello Intervallo da cui copiare ora di inizio e ora di fine.
+     * @see #conData(LocalDate)
+     */
+    private Intervallo(LocalDate data, Intervallo modello) {
+        this.data = data;
+        this.oraInizio = modello.oraInizio;
+        this.oraFine = modello.oraFine;
     }
 
     /**
@@ -59,7 +112,7 @@ public final class Intervallo {
      * @return La data, mai `null`.
      */
     public LocalDate getData() {
-        throw new UnsupportedOperationException("Da implementare");
+        return data;
     }
 
     /**
@@ -67,7 +120,7 @@ public final class Intervallo {
      * @return L'ora di inizio, mai `null`.
      */
     public LocalTime getOraInizio() {
-        throw new UnsupportedOperationException("Da implementare");
+        return oraInizio;
     }
 
     /**
@@ -75,7 +128,7 @@ public final class Intervallo {
      * @return L'ora di fine, sempre successiva all'ora di inizio.
      */
     public LocalTime getOraFine() {
-        throw new UnsupportedOperationException("Da implementare");
+        return oraFine;
     }
 
     /**
@@ -96,7 +149,9 @@ public final class Intervallo {
      * @see Archivio#auleLibere(Intervallo)
      */
     public boolean siSovrappone(Intervallo altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        return data.equals(altro.data)
+                && oraInizio.isBefore(altro.oraFine)
+                && altro.oraInizio.isBefore(oraFine);
     }
 
     /**
@@ -113,7 +168,7 @@ public final class Intervallo {
      * @see Prenotazione#iniziataPrimaDi(LocalDateTime)
      */
     public boolean iniziaPrimaDi(LocalDateTime istante) {
-        throw new UnsupportedOperationException("Da implementare");
+        return LocalDateTime.of(data, oraInizio).isBefore(istante);
     }
 
     /**
@@ -130,7 +185,7 @@ public final class Intervallo {
      * @see Serie#dateOccorrenze(LocalDate)
      */
     public Intervallo conData(LocalDate nuovaData) {
-        throw new UnsupportedOperationException("Da implementare");
+        return new Intervallo(nuovaData, this);
     }
 
     /**
@@ -148,7 +203,14 @@ public final class Intervallo {
      */
     @Override
     public boolean equals(Object altro) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (this == altro) {
+            return true;
+        }
+        if (altro == null || getClass() != altro.getClass()) {
+            return false;
+        }
+        Intervallo i = (Intervallo) altro;
+        return data.equals(i.data) && oraInizio.equals(i.oraInizio) && oraFine.equals(i.oraFine);
     }
 
     /**
@@ -161,6 +223,6 @@ public final class Intervallo {
      */
     @Override
     public int hashCode() {
-        throw new UnsupportedOperationException("Da implementare");
+        return Objects.hash(data, oraInizio, oraFine);
     }
 }

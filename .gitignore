@@ -4,8 +4,9 @@ target/
 # Documentazione generata da Doxygen
 docs/
 
-# Parametri e credenziali reali (NF10): nel repository va solo il file di esempio
+# Parametri e credenziali reali (NF10): nel repository vanno solo i file di esempio
 configurazione.properties
+configurazione-test.properties
 
 # File degli ambienti di sviluppo
 .idea/

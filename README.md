@@ -83,18 +83,33 @@ Tutti i package risiedono sotto `it.unisa.diem.isitfree`:
 ## Requisiti tecnici, configurazione ed esecuzione
 
 ### Prerequisiti
-- **JDK 17 o superiore** (il codice utilizza API compatibili da Java 8, configurabile tramite `maven.compiler.release` in `pom.xml`)
-- **Apache Maven**
-- **PostgreSQL** installato in locale
-- Accesso a un **server SMTP** (con supporto TLS e autenticazione)
+- **JDK 17 o superiore** (il codice usa solo sintassi e API di Java 8; la versione di compilazione è `maven.compiler.release` in `pom.xml`)
+- **Apache Maven** (usato con la versione 3.9)
+- **PostgreSQL** installato sul computer
+- Le credenziali del **server SMTP remoto** del gruppo (porta 587 con STARTTLS oppure 465 con SSL)
 
-### Configurazione
-Prima di avviare l'applicazione, copiare il file di esempio `configurazione-esempio.properties` nella root del progetto rinominandolo in `configurazione.properties` e impostare i parametri reali:
+### 1. Preparazione del database locale
+Lo script `scripts/db-locale` crea i ruoli e i database `isitfree` (applicazione) e `isitfree_test` (test automatici), applica lo schema e genera i file di configurazione locali. Si può eseguire più volte: crea solo ciò che manca e non cancella dati.
+
+```powershell
+# Windows (PowerShell); -DatiDemo carica 12 aule, 24 docenti e alcune prenotazioni dimostrative
+powershell -ExecutionPolicy Bypass -File scripts\db-locale.ps1 -DatiDemo
+```
+
+```bash
+# macOS / Linux
+bash scripts/db-locale.sh --dati-demo
+```
+
+Lo script chiede la password del superutente `postgres` senza salvarla. Le password dei ruoli sono generate a caso e scritte **solo** in `configurazione.properties` e `configurazione-test.properties`, entrambi elencati in `.gitignore`. Altre opzioni: `-Azzera` / `--azzera` svuota il database dell'applicazione (chiede conferma); `--help` sullo script bash elenca tutte le opzioni.
+
+### 2. Configurazione
+Lo script compila la sezione `db.*` di `configurazione.properties`. Resta da completare a mano la sezione del server SMTP remoto (il file d'esempio è `configurazione-esempio.properties`):
 
 ```properties
-db.url=jdbc:postgresql://HOST:5432/NOME_DATABASE
-db.utente=UTENTE
-db.password=PASSWORD
+db.url=jdbc:postgresql://localhost:5432/isitfree
+db.utente=isitfree
+db.password=(generata dallo script)
 
 smtp.host=HOST_SMTP
 smtp.porta=587
@@ -103,15 +118,17 @@ smtp.password=PASSWORD_SMTP
 smtp.mittente=indirizzo.mittente@example.org
 ```
 
-> **Nota di sicurezza:** `configurazione.properties` è già elencato in `.gitignore` e non deve essere pubblicato nel repository.
+Con la porta 587 la connessione passa a TLS con STARTTLS (obbligatorio); con la 465 è cifrata fin dall'inizio (SSL). Il certificato del server è verificato. Ogni invio attende al massimo 10 secondi: se il server non risponde l'operazione resta salvata e l'applicazione mostra i docenti non raggiunti.
 
-### Compilazione, test ed avvio
+> **Nota di sicurezza:** `configurazione.properties` e `configurazione-test.properties` contengono password e non devono essere pubblicati nel repository (sono già in `.gitignore`).
+
+### 3. Compilazione, test e avvio
 
 ```bash
 # Compilazione del progetto
 mvn compile
 
-# Esecuzione dei test automatici JUnit
+# Esecuzione dei test automatici (unità e integrazione)
 mvn test
 
 # Creazione del pacchetto JAR
@@ -121,7 +138,28 @@ mvn package
 mvn javafx:run
 ```
 
-### Generazione della documentazione del codice (Doxygen)
+All'avvio l'applicazione carica aule, docenti e prenotazioni dal database. Se il file di configurazione manca o PostgreSQL non risponde, mostra il motivo e non consente operazioni.
+
+---
+
+## Test automatici
+
+I test JUnit 5 sono in `src/test/java`, nello stesso package della classe verificata (una classe `NomeClasseTest` per ogni classe, esclusa l'interfaccia grafica). I commenti seguono il modello della lezione 18 del corso: ogni caso di test ha un identificativo (`UTC<k>.<n>` per i test di unità, numerati per classe dal basso verso l'alto; `ITC<k>.<n>` per quelli di integrazione) e riporta nel commento Doxygen *Test items* (classi e metodi coinvolti), *Input* e *Oracle*.
+
+| Cartella / package | Contenuto |
+|---|---|
+| `dominio`, `util`, `configurazione` | Test di unità delle entità, delle regole di validazione e di conflitto, dei filtri e della configurazione |
+| `servizi`, `notifiche` | Test di unità dei gestori e delle notifiche, con depositi in memoria e posta finta al posto di database e server SMTP |
+| `persistenza.jdbc` | Test dei depositi JDBC sul database `isitfree_test` |
+| `notifiche.smtp` | Test di `PostaSmtp`: composizione del messaggio e guasti di rete simulati; un test facoltativo invia una vera e-mail tramite il server remoto |
+| `integrazione` | Test di integrazione: i tre gestori sullo stesso archivio, prima con i depositi in memoria, poi con i depositi JDBC e il ricaricamento all'avvio |
+| `supporto` | Doppi di test scritti a mano (`Deposito...InMemoria`, `PostaFinta`) e dati di prova con un orologio fermo |
+
+I test sul database usano `configurazione-test.properties`, generato dallo script del database. Se il file manca o PostgreSQL non risponde, quei test risultano **saltati** (non falliti), così `mvn test` si può eseguire su qualsiasi computer. Il test di invio verso il server SMTP reale è saltato finché in `configurazione-test.properties` non si compilano le chiavi `smtp.*` e `test.destinatario` (vedi `configurazione-test-esempio.properties`). Ogni esecuzione svuota le tabelle di `isitfree_test`: non indicare mai in quel file il database dell'applicazione.
+
+---
+
+## Documentazione del codice (Doxygen)
 Con **Doxygen** installato, eseguire dalla root del progetto:
 
 ```bash

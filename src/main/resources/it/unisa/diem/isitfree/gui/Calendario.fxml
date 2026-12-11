@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Calendario.fxml - vista calendario settimanale delle prenotazioni (UC15, IU1.8, IU1.9).
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Caricato da PrenotazioniController e mostrato al posto della tabella; griglia, intestazione
+  dei giorni e blocchi delle prenotazioni sono disegnati da CalendarioController.
+-->
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.shape.SVGPath?>
+
+<VBox fx:id="radice" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="it.unisa.diem.isitfree.gui.CalendarioController">
+
+    <HBox styleClass="barra-calendario">
+        <Button styleClass="bottone, bottone-settimana" onAction="#onSettimanaPrecedente" mnemonicParsing="false"
+                accessibleText="Settimana precedente">
+            <graphic>
+                <StackPane styleClass="icona-16">
+                    <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M15 5l-7 7 7 7"/>
+                </StackPane>
+            </graphic>
+            <tooltip>
+                <Tooltip text="Settimana precedente"/>
+            </tooltip>
+        </Button>
+        <Button styleClass="bottone, bottone-settimana" onAction="#onSettimanaSuccessiva" mnemonicParsing="false"
+                accessibleText="Settimana successiva">
+            <graphic>
+                <StackPane styleClass="icona-16">
+                    <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M9 5l7 7-7 7"/>
+                </StackPane>
+            </graphic>
+            <tooltip>
+                <Tooltip text="Settimana successiva"/>
+            </tooltip>
+        </Button>
+        <Button fx:id="settimanaCorrente" text="Questa settimana" onAction="#onSettimanaCorrente"
+                mnemonicParsing="false" styleClass="bottone, bottone-piccolo, bottone-oggi"/>
+        <Label fx:id="titoloSettimana" styleClass="titolo-settimana"/>
+        <Region HBox.hgrow="ALWAYS" minWidth="8"/>
+        <HBox fx:id="legenda" spacing="14" alignment="CENTER_LEFT"/>
+        <Region styleClass="separatore-verticale"/>
+        <Label fx:id="numeroSettimana" styleClass="info-selezione" minWidth="-Infinity"/>
+    </HBox>
+
+    <HBox fx:id="intestazioneGiorni" styleClass="intestazione-giorni"/>
+
+    <StackPane VBox.vgrow="ALWAYS">
+        <ScrollPane fx:id="scorrimento" styleClass="scorrimento-calendario" fitToWidth="true" hbarPolicy="NEVER">
+            <Pane fx:id="griglia" styleClass="griglia-calendario"/>
+        </ScrollPane>
+        <VBox fx:id="vuoto" styleClass="vuoto-calendario" visible="false" mouseTransparent="true"
+              maxWidth="-Infinity" maxHeight="-Infinity">
+            <Label text="Nessuna prenotazione in questa settimana" styleClass="stato-vuoto-titolo"/>
+            <Label fx:id="testoVuoto" styleClass="stato-vuoto-testo"/>
+        </VBox>
+    </StackPane>
+</VBox>

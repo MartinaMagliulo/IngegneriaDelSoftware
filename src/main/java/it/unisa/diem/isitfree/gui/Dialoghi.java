@@ -24,6 +24,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
@@ -31,6 +32,7 @@ import java.util.function.Function;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.beans.binding.Bindings;
+import javafx.beans.value.ObservableValue;
 import javafx.concurrent.Task;
 import javafx.event.Event;
 import javafx.event.EventHandler;
@@ -964,6 +966,62 @@ public final class Dialoghi {
     static double larghezzaEtichetta(HBox campo) {
         Insets margini = campo.getInsets();
         return campo.getChildren().get(0).prefWidth(-1) + margini.getLeft() + margini.getRight();
+    }
+
+    /**
+     * @brief Tiene disattivato il pulsante di conferma di un modulo di modifica finché i campi hanno i valori di partenza.
+     *
+     * I valori di partenza sono quelli dei campi al momento della chiamata:
+     * va chiamato dopo aver scritto nel modulo i dati dell'elemento. Il
+     * pulsante si attiva appena un campo cambia e torna disattivato se tutti
+     * i campi riprendono il valore di partenza. I testi sono confrontati
+     * senza gli spazi iniziali e finali, che il dominio non registra.
+     *
+     * @pre `conferma != null`; nessun valore è `null`.
+     *
+     * @param[in,out] conferma Pulsante "Salva modifiche" del modulo.
+     * @param[in] valori Valori dei campi modificabili: testi, scelte, caselle.
+     * @see #confermaSempre(Button)
+     */
+    static void confermaSoloConModifiche(Button conferma, final ObservableValue<?>... valori) {
+        final Object[] partenza = new Object[valori.length];
+        for (int i = 0; i < valori.length; i++) {
+            partenza[i] = senzaSpazi(valori[i].getValue());
+        }
+        conferma.disableProperty().bind(Bindings.createBooleanBinding(() -> {
+            for (int i = 0; i < valori.length; i++) {
+                if (!Objects.equals(partenza[i], senzaSpazi(valori[i].getValue()))) {
+                    return false;
+                }
+            }
+            return true;
+        }, valori));
+    }
+
+    /**
+     * @brief Lascia sempre attivo il pulsante di conferma di un modulo (moduli di inserimento).
+     *
+     * Annulla l'effetto di confermaSoloConModifiche(), perché lo stesso
+     * modulo serve sia per inserire sia per modificare.
+     *
+     * @pre `conferma != null`
+     *
+     * @param[in,out] conferma Pulsante di conferma del modulo.
+     * @see #confermaSoloConModifiche(Button, ObservableValue...)
+     */
+    static void confermaSempre(Button conferma) {
+        conferma.disableProperty().unbind();
+        conferma.setDisable(false);
+    }
+
+    /**
+     * @brief Toglie gli spazi iniziali e finali da un testo; gli altri valori restano uguali.
+     *
+     * @param[in] valore Valore di un campo; può essere `null`.
+     * @return Il testo senza spazi iniziali e finali, oppure `valore` se non è un testo.
+     */
+    private static Object senzaSpazi(Object valore) {
+        return valore instanceof String ? ((String) valore).trim() : valore;
     }
 
     /**

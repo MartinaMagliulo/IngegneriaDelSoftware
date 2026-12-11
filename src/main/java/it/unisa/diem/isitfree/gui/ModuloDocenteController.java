@@ -3,7 +3,7 @@
  * @brief Definisce la classe ModuloDocenteController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -206,8 +206,9 @@ public class ModuloDocenteController {
     /**
      * @brief Apre il modulo con i dati di un docente esistente, per modificarlo.
      *
-     * L'indirizzo e-mail è mostrato ma non è modificabile (FI2.4, IU2.4). Il
-     * metodo ritorna quando l'Operatore ha chiuso il modulo.
+     * L'indirizzo e-mail è mostrato ma non è modificabile (FI2.4, IU2.4).
+     * "Salva modifiche" resta disattivato finché cognome e nome sono quelli
+     * del docente. Il metodo ritorna quando l'Operatore ha chiuso il modulo.
      *
      * @pre `docente != null`
      *
@@ -234,6 +235,7 @@ public class ModuloDocenteController {
         nome.setText(docente.getNome());
         conferma.setText(PULSANTE_MODIFICA);
         iconaConferma.setContent(Dialoghi.ICONA_SPUNTA);
+        Dialoghi.confermaSoloConModifiche(conferma, cognome.textProperty(), nome.textProperty());
         apri(cognome);
     }
 
@@ -296,10 +298,11 @@ public class ModuloDocenteController {
     // ------------------------------------------------------------ parti private
 
     /**
-     * @brief Svuota il modulo e toglie gli errori rimasti da un'apertura precedente.
+     * @brief Svuota il modulo, toglie gli errori rimasti da un'apertura precedente e riattiva la conferma.
      */
     private void prepara() {
         ultimoRegistrato = null;
+        Dialoghi.confermaSempre(conferma);
         email.clear();
         cognome.clear();
         nome.clear();

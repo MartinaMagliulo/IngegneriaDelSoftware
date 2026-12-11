@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  AvvisoStrumentazione.fxml - proposta di avviso di perdita di strumentazione (UC16, IU4.3).
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  La scheda è mostrata in una finestra modale creata da AvvisoStrumentazioneController.
+-->
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.shape.SVGPath?>
+
+<VBox fx:id="scheda" styleClass="modale" prefWidth="560" maxWidth="560"
+      xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="it.unisa.diem.isitfree.gui.AvvisoStrumentazioneController">
+
+    <HBox styleClass="intestazione-modale">
+        <StackPane styleClass="icona-modale, attenzione">
+            <StackPane styleClass="icona-18">
+                <SVGPath styleClass="tratto"
+                         content="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 7.5l8.5 6 8.5-6"/>
+            </StackPane>
+        </StackPane>
+        <VBox spacing="4" minWidth="0" HBox.hgrow="ALWAYS">
+            <Label text="Avvisare i docenti?" styleClass="titolo-modale"/>
+            <Label fx:id="descrizione" styleClass="descrizione-modale" wrapText="true"/>
+        </VBox>
+        <Button styleClass="bottone-icona" onAction="#onNonInviare" mnemonicParsing="false"
+                focusTraversable="false" accessibleText="Chiudi">
+            <graphic>
+                <StackPane styleClass="icona-16">
+                    <SVGPath styleClass="tratto, tratto-spesso" content="M6 6l12 12M18 6 6 18"/>
+                </StackPane>
+            </graphic>
+        </Button>
+    </HBox>
+
+    <VBox styleClass="corpo-modale" spacing="18">
+        <VBox spacing="8">
+            <Label text="Strumentazione rimossa" styleClass="etichetta-sezione-modale"/>
+            <FlowPane fx:id="dotazioni" hgap="6" vgap="6"/>
+        </VBox>
+        <VBox spacing="8">
+            <Label fx:id="titoloDocenti" styleClass="etichetta-sezione-modale"/>
+            <ScrollPane fx:id="scorrimento" styleClass="scorrimento-elenco" fitToWidth="true"
+                        hbarPolicy="NEVER" maxHeight="236">
+                <VBox fx:id="elencoDocenti" styleClass="elenco-modale"/>
+            </ScrollPane>
+        </VBox>
+        <HBox styleClass="banner-info">
+            <StackPane styleClass="icona-16">
+                <SVGPath styleClass="tratto, tratto-primario"
+                         content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.5h.01"/>
+            </StackPane>
+            <Label styleClass="testo-banner" wrapText="true" minWidth="0" HBox.hgrow="ALWAYS"
+                   text="Ogni docente riceverà un'e-mail con la strumentazione rimossa e le sue prenotazioni in quest'aula. Le prenotazioni restano valide."/>
+        </HBox>
+    </VBox>
+
+    <HBox styleClass="piede-modale">
+        <Button text="Non inviare" styleClass="bottone" onAction="#onNonInviare" mnemonicParsing="false"/>
+        <Button fx:id="invia" text="Invia avviso" styleClass="bottone, bottone-primario, bottone-con-icona"
+                onAction="#onInvia" mnemonicParsing="false" defaultButton="true">
+            <graphic>
+                <StackPane styleClass="icona-16">
+                    <SVGPath styleClass="tratto, tratto-bianco"
+                             content="M21.5 2.5L10.5 13.5M21.5 2.5l-7 19-4-8-8-4z"/>
+                </StackPane>
+            </graphic>
+        </Button>
+    </HBox>
+</VBox>

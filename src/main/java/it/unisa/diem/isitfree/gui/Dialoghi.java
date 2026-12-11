@@ -2,28 +2,296 @@
  * @file Dialoghi.java
  * @brief Definisce la classe di utilità Dialoghi.
  * @author Martina Magliulo
- * @date 2 dicembre 2026
- * @version 1.0
+ * @date 11 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.gui;
 
+import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.Intervallo;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.util.Formati;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.format.TextStyle;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import javafx.animation.FadeTransition;
+import javafx.animation.PauseTransition;
+import javafx.concurrent.Task;
+import javafx.event.Event;
+import javafx.event.EventHandler;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.InputEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.SVGPath;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
+import javafx.stage.StageStyle;
+import javafx.stage.Window;
+import javafx.stage.WindowEvent;
+import javafx.util.Duration;
+import javafx.util.StringConverter;
 
 /**
  * @brief Finestre di dialogo comuni a tutte le sezioni dell'interfaccia grafica.
  *
  * Conferme, errori ed esiti dell'invio delle e-mail hanno lo stesso aspetto
- * in tutta l'applicazione e sono scritti qui una volta sola. Ogni metodo apre
- * una finestra modale e ritorna quando l'Operatore l'ha chiusa. I testi sono
- * in italiano (NF12).
+ * in tutta l'applicazione e sono scritti qui una volta sola. I metodi di
+ * conferma e di errore aprono una finestra modale e ritornano quando
+ * l'Operatore l'ha chiusa. I testi sono in italiano (NF12).
  *
- * La classe non ha stato e non può essere istanziata: offre solo metodi
- * statici, da chiamare dal thread dell'interfaccia grafica.
+ * Oltre ai dialoghi la classe offre, al solo package `gui`, gli elementi
+ * comuni a tutte le finestre: la creazione delle finestre modali con il velo
+ * sulla finestra principale, gli avvisi temporanei ("toast") in basso a
+ * destra, l'esecuzione in sottofondo delle operazioni che inviano e-mail con
+ * l'indicatore "Invio e-mail in corso…" e le icone lineari.
+ *
+ * La classe non può essere istanziata: offre solo metodi statici, da chiamare
+ * dal thread dell'interfaccia grafica. Il solo stato che conserva è l'elenco
+ * delle finestre aperte, che serve a scegliere il proprietario di ogni nuova
+ * finestra modale.
  *
  * @see AmbitoCancellazione
  * @see EsitoInvio
  */
 public final class Dialoghi {
+
+    // ------------------------------------------------------------ icone
+
+    /** @brief Icona "chiudi" (×), viewBox 24. */
+    static final String ICONA_CHIUDI = "M6 6l12 12M18 6 6 18";
+
+    /** @brief Icona "modifica" (matita), viewBox 24. */
+    static final String ICONA_MATITA = "M16 3.5a2.1 2.1 0 0 1 3 3L8 17.5l-4 1 1-4z";
+
+    /** @brief Icona "elimina" (cestino), viewBox 24. */
+    static final String ICONA_CESTINO = "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3";
+
+    /** @brief Icona "informazioni" (i nel cerchio), viewBox 24. */
+    static final String ICONA_INFO = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.5h.01";
+
+    /** @brief Icona di errore (punto esclamativo nel cerchio), viewBox 24. */
+    static final String ICONA_ERRORE = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 7.5v5.5M12 16.5h.01";
+
+    /** @brief Icona di attenzione (triangolo), viewBox 24. */
+    static final String ICONA_ATTENZIONE = "M10.3 3.9L2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9.5v4M12 17h.01";
+
+    /** @brief Icona "fatto" (spunta), viewBox 24. */
+    static final String ICONA_SPUNTA = "M5 12.5l4.5 4.5L19 7.5";
+
+    /** @brief Icona "aggiungi" (più), viewBox 24. */
+    static final String ICONA_PIU = "M12 5v14M5 12h14";
+
+    /** @brief Icona della posta (busta), viewBox 24. */
+    static final String ICONA_POSTA = "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 7.5l8.5 6 8.5-6";
+
+    /** @brief Icona delle aule (edificio), viewBox 24. */
+    static final String ICONA_AULA = "M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M15 12h.01";
+
+    /** @brief Icona dei docenti (persone), viewBox 24. */
+    static final String ICONA_DOCENTI = "M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5";
+
+    /** @brief Icona delle prenotazioni (calendario), viewBox 24. */
+    static final String ICONA_CALENDARIO = "M5 4.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM3 9.5h18M8 2.5v4M16 2.5v4";
+
+    /** @brief Icona di una prenotazione ricorrente (frecce circolari), viewBox 24. */
+    static final String ICONA_SERIE = "M17 2.5l3.5 3.5L17 9.5M3.5 11.5V10a4 4 0 0 1 4-4h13M7 21.5L3.5 18 7 14.5M20.5 12.5V14a4 4 0 0 1-4 4h-13";
+
+    /** @brief Icona generica per una dotazione senza disegno dedicato (viewBox 16). */
+    private static final String ICONA_DOTAZIONE_GENERICA = "M3 3h10v10H3zM5.5 8l2 2 3-4";
+
+    /**
+     * @brief Disegni delle dotazioni (viewBox 16), per nome del valore.
+     *
+     * Una dotazione aggiunta all'enumerazione senza disegno usa l'icona
+     * generica: l'interfaccia non deve cambiare (ED1.2).
+     */
+    private static final Map<String, String> ICONE_DOTAZIONI = creaIconeDotazioni();
+
+    // ----------------------------------------------------------- testi
+
+    /** @brief Nome del foglio di stile, nella stessa cartella delle risorse FXML. */
+    private static final String FOGLIO_STILE = "stile.css";
+
+    /** @brief Larghezza dei dialoghi di conferma, di blocco e di errore. */
+    private static final double LARGHEZZA_DIALOGO = 480;
+
+    /** @brief Descrizione predefinita della conferma di un'eliminazione. */
+    private static final String DESCRIZIONE_CONFERMA = "L'operazione non si può annullare.";
+
+    /** @brief Testo del pulsante che conferma un'eliminazione. */
+    private static final String PULSANTE_ELIMINA = "Elimina";
+
+    /** @brief Testo del pulsante che annulla un dialogo. */
+    private static final String PULSANTE_ANNULLA = "Annulla";
+
+    /** @brief Testo del pulsante che chiude un dialogo informativo. */
+    private static final String PULSANTE_HO_CAPITO = "Ho capito";
+
+    /** @brief Titolo del dialogo di errore. */
+    private static final String TITOLO_ERRORE = "Operazione non riuscita";
+
+    /** @brief Titolo del dialogo di cancellazione di un'occorrenza (IU4.2). */
+    private static final String TITOLO_AMBITO = "Eliminare la prenotazione?";
+
+    /** @brief Descrizione del dialogo di cancellazione di un'occorrenza (IU4.2). */
+    private static final String DESCRIZIONE_AMBITO =
+            "La prenotazione fa parte di una serie settimanale. Scegli che cosa eliminare.";
+
+    /** @brief Prima scelta del dialogo IU4.2. */
+    private static final String SCELTA_SOLO_QUESTA = "Solo questa";
+
+    /** @brief Spiegazione della prima scelta del dialogo IU4.2. */
+    private static final String SPIEGAZIONE_SOLO_QUESTA = "Le altre occorrenze della serie restano.";
+
+    /** @brief Seconda scelta del dialogo IU4.2. */
+    private static final String SCELTA_SUCCESSIVE = "Questa e tutte le successive";
+
+    /** @brief Spiegazione della seconda scelta del dialogo IU4.2. */
+    private static final String SPIEGAZIONE_SUCCESSIVE =
+            "Restano solo le occorrenze con data precedente.";
+
+    /** @brief Etichetta della riga che riporta le prenotazioni associate nel dialogo di blocco. */
+    private static final String ETICHETTA_PRENOTAZIONI = "Prenotazioni";
+
+    /** @brief Testo del numero di prenotazioni associate, al singolare. */
+    private static final String UNA_ASSOCIATA = "1 associata";
+
+    /** @brief Suffisso del numero di prenotazioni associate, al plurale. */
+    private static final String SUFFISSO_ASSOCIATE = " associate";
+
+    /** @brief Titolo dell'esito quando nessuna e-mail è partita (FI6.13). */
+    private static final String TITOLO_INVIO_FALLITO = "E-mail non inviata";
+
+    /** @brief Titolo dell'esito quando solo una parte delle e-mail è partita (FI6.13). */
+    private static final String TITOLO_INVIO_PARZIALE = "Alcune e-mail non sono state inviate";
+
+    /** @brief Spiegazione dell'esito non completo: l'operazione resta salvata (FI6.12). */
+    private static final String DESCRIZIONE_INVIO_FALLITO =
+            "L'operazione è stata salvata, ma non è stato possibile inviare l'e-mail a questi indirizzi.";
+
+    /** @brief Intestazione dell'elenco degli indirizzi non raggiunti. */
+    private static final String ETICHETTA_NON_RAGGIUNTI = "Non raggiunti";
+
+    /** @brief Intestazione dell'elenco degli indirizzi raggiunti (FI6.14). */
+    private static final String ETICHETTA_RAGGIUNTI = "Inviata a";
+
+    /** @brief Titolo dell'avviso di invio riuscito (FI6.14). */
+    private static final String TITOLO_INVIO_RIUSCITO = "E-mail inviata";
+
+    /** @brief Prefisso del testo dell'avviso di invio riuscito. */
+    private static final String PREFISSO_INVIATA_A = "Inviata a ";
+
+    /** @brief Titolo dell'indicatore mostrato durante l'invio delle e-mail. */
+    private static final String TITOLO_INVIO_IN_CORSO = "Invio e-mail in corso…";
+
+    /** @brief Spiegazione dell'indicatore mostrato durante l'invio delle e-mail. */
+    private static final String TESTO_INVIO_IN_CORSO =
+            "Il server di posta può impiegare alcuni secondi. Attendere.";
+
+    /** @brief Messaggio per un errore imprevisto durante un'operazione in sottofondo. */
+    private static final String ERRORE_IMPREVISTO = "Si è verificato un errore imprevisto: ";
+
+    /** @brief Testo alternativo del pulsante di chiusura. */
+    private static final String TESTO_CHIUDI = "Chiudi";
+
+    /** @brief Inizio del testo del riquadro d'errore con più campi errati. */
+    private static final String PREFISSO_CORREGGI = "Correggi i ";
+
+    /** @brief Fine del testo del riquadro d'errore con più campi errati. */
+    private static final String SUFFISSO_CORREGGI = " campi evidenziati.";
+
+    /** @brief Classe di stile di un campo errato. */
+    private static final String CLASSE_ERRORE = "errore";
+
+    /** @brief Lingua dei nomi dei giorni. */
+    private static final Locale ITALIANO = Locale.ITALIAN;
+
+    /** @brief Separatore tra ora di inizio e ora di fine. */
+    private static final String TRATTINO_ORARIO = "–";
+
+    /** @brief Prefisso del suggerimento di una dotazione assente. */
+    private static final String SENZA = "Senza ";
+
+    /** @brief Classe di stile del testo segnaposto di un elenco di scelta. */
+    private static final String CLASSE_SEGNAPOSTO = "segnaposto";
+
+    /** @brief Testo segnaposto dei selettori di data. */
+    private static final String SEGNAPOSTO_DATA = "gg/mm/aaaa";
+
+    /** @brief Formato di lettura delle date digitate: giorno/mese/anno, con controllo rigoroso. */
+    private static final DateTimeFormatter LETTURA_DATA =
+            DateTimeFormatter.ofPattern("d/M/uuuu").withResolverStyle(ResolverStyle.STRICT);
+
+    // ------------------------------------------------------------ tempi
+
+    /** @brief Attesa prima di mostrare l'indicatore di invio, per non farlo lampeggiare. */
+    private static final Duration RITARDO_INDICATORE = Duration.millis(250);
+
+    /** @brief Durata di un avviso temporaneo. */
+    private static final Duration DURATA_AVVISO = Duration.seconds(5);
+
+    /** @brief Durata di un avviso temporaneo che riporta indirizzi e-mail. */
+    private static final Duration DURATA_AVVISO_POSTA = Duration.seconds(9);
+
+    /** @brief Durata della dissolvenza di un avviso temporaneo. */
+    private static final Duration DISSOLVENZA = Duration.millis(250);
+
+    // ------------------------------------------------------------- stato
+
+    /** @brief Finestre aperte, dalla più recente: la prima è la proprietaria del prossimo dialogo. */
+    private static final Deque<Stage> FINESTRE = new ArrayDeque<>();
+
+    /** @brief Finestra principale dell'applicazione, o `null` se non è ancora registrata. */
+    private static Stage finestraPrincipale;
+
+    /** @brief Radice della finestra principale, su cui si posano velo e avvisi. */
+    private static StackPane radicePrincipale;
+
+    /** @brief Velo scuro mostrato sulla finestra principale mentre è aperto un modale. */
+    private static Region velo;
+
+    /** @brief Contenitore degli avvisi temporanei, in basso a destra. */
+    private static VBox stratoAvvisi;
+
+    /** @brief Numero di modali aperti direttamente sopra la finestra principale. */
+    private static int modaliSullaPrincipale;
 
     /**
      * @brief Costruttore privato: la classe non deve essere istanziata.
@@ -32,8 +300,13 @@ public final class Dialoghi {
         throw new UnsupportedOperationException("Classe di utilità: non istanziabile");
     }
 
+    // ================================================== dialoghi pubblici
+
     /**
      * @brief Chiede all'Operatore di confermare un'operazione (IU4.1).
+     *
+     * Tutte le conferme dell'applicazione riguardano cancellazioni: il
+     * pulsante di conferma è quindi quello distruttivo, rosso.
      *
      * @pre `messaggio != null`
      *
@@ -44,7 +317,8 @@ public final class Dialoghi {
      * @see #ambitoCancellazione()
      */
     public static boolean conferma(String messaggio) {
-        throw new UnsupportedOperationException("Da implementare");
+        return confermaEliminazione(messaggio, DESCRIZIONE_CONFERMA,
+                Collections.<String, Node>emptyMap(), PULSANTE_ELIMINA);
     }
 
     /**
@@ -56,7 +330,7 @@ public final class Dialoghi {
      * @see #conferma(String)
      */
     public static AmbitoCancellazione ambitoCancellazione() {
-        throw new UnsupportedOperationException("Da implementare");
+        return ambitoCancellazione(Collections.<String, Node>emptyMap());
     }
 
     /**
@@ -68,15 +342,18 @@ public final class Dialoghi {
      * @see #esitoInvio(EsitoInvio)
      */
     public static void errore(String messaggio) {
-        throw new UnsupportedOperationException("Da implementare");
+        errore(TITOLO_ERRORE, messaggio);
     }
 
     /**
      * @brief Mostra a chi è stata inviata l'e-mail e chi non è stato raggiunto.
      *
-     * Elenca gli indirizzi raggiunti (FI6.14) e, in evidenza, quelli non
-     * raggiunti (FI6.13), ricordando che l'operazione è comunque salvata. Se
-     * l'esito è vuoto non mostra nulla.
+     * Se tutti gli invii sono riusciti mostra un avviso temporaneo con gli
+     * indirizzi raggiunti (FI6.14), senza interrompere il lavoro. Se almeno un
+     * invio non è riuscito apre invece una finestra modale che elenca in
+     * evidenza gli indirizzi non raggiunti (FI6.13) e quelli raggiunti,
+     * ricordando che l'operazione è comunque salvata (FI6.12). Se l'esito è
+     * vuoto non mostra nulla.
      *
      * @pre `esito != null`
      *
@@ -85,6 +362,1122 @@ public final class Dialoghi {
      * @see EsitoInvio#getNonRaggiunti()
      */
     public static void esitoInvio(EsitoInvio esito) {
-        throw new UnsupportedOperationException("Da implementare");
+        mostraEsito(esito.getRaggiunti(), esito.getNonRaggiunti());
+    }
+
+    /**
+     * @brief Mostra l'esito di un invio a partire dagli indirizzi raggiunti e non raggiunti.
+     *
+     * Con tutti gli indirizzi raggiunti mostra un avviso temporaneo; con
+     * almeno un indirizzo non raggiunto apre il dialogo che li elenca; senza
+     * indirizzi non mostra nulla.
+     *
+     * @param[in] raggiunti Indirizzi a cui l'e-mail è stata inviata.
+     * @param[in] nonRaggiunti Indirizzi a cui l'invio non è riuscito.
+     */
+    private static void mostraEsito(List<String> raggiunti, List<String> nonRaggiunti) {
+        if (raggiunti.isEmpty() && nonRaggiunti.isEmpty()) {
+            return;
+        }
+        if (nonRaggiunti.isEmpty()) {
+            avviso(TITOLO_INVIO_RIUSCITO, PREFISSO_INVIATA_A + String.join(", ", raggiunti),
+                    ICONA_POSTA, DURATA_AVVISO_POSTA);
+            return;
+        }
+        VBox corpo = new VBox(14);
+        corpo.getChildren().add(elencoIndirizzi(ETICHETTA_NON_RAGGIUNTI, nonRaggiunti, true));
+        if (!raggiunti.isEmpty()) {
+            corpo.getChildren().add(elencoIndirizzi(ETICHETTA_RAGGIUNTI, raggiunti, false));
+        }
+        String titolo = raggiunti.isEmpty() ? TITOLO_INVIO_FALLITO : TITOLO_INVIO_PARZIALE;
+        mostraInformazione(iconaModale(ICONA_POSTA, "attenzione"), titolo,
+                DESCRIZIONE_INVIO_FALLITO, corpo);
+    }
+
+    // ============================================ dialoghi del package
+
+    /**
+     * @brief Chiede conferma di un'eliminazione mostrando i dati dell'elemento (IU4.1).
+     *
+     * @pre Nessun parametro è `null`.
+     *
+     * @param[in] titolo Domanda (es. "Eliminare l'aula?").
+     * @param[in] descrizione Spiegazione sotto il titolo.
+     * @param[in] dati Righe etichetta | valore da mostrare, nell'ordine; può essere vuota.
+     * @param[in] pulsante Testo del pulsante distruttivo (es. "Elimina aula").
+     * @return `true` se l'Operatore ha confermato.
+     */
+    static boolean confermaEliminazione(String titolo, String descrizione, Map<String, Node> dati,
+            String pulsante) {
+        final boolean[] confermato = {false};
+        Button annulla = pulsante(PULSANTE_ANNULLA, "bottone");
+        Button elimina = pulsante(pulsante, "bottone", "bottone-distruttivo", "bottone-con-icona");
+        elimina.setGraphic(icona(ICONA_CESTINO, "icona-16", "tratto-bianco"));
+        VBox corpo = dati.isEmpty() ? null : tabellaDati(dati, null, false);
+        VBox scheda = scheda(LARGHEZZA_DIALOGO, iconaModale(ICONA_CESTINO, "pericolo"),
+                titolo, descrizione, corpo, annulla, elimina);
+        Stage finestra = creaModale(scheda, null);
+        chiudiCon(finestra, scheda);
+        annulla.setOnAction(e -> finestra.close());
+        annulla.setCancelButton(true);
+        elimina.setOnAction(e -> {
+            confermato[0] = true;
+            finestra.close();
+        });
+        finestra.setOnShown(e -> annulla.requestFocus());
+        finestra.showAndWait();
+        return confermato[0];
+    }
+
+    /**
+     * @brief Spiega che un elemento non si può eliminare perché ha prenotazioni (FI1.18, FI2.13).
+     *
+     * @pre Nessun parametro è `null`; `prenotazioni > 0`.
+     *
+     * @param[in] titolo Titolo del dialogo (es. "Impossibile eliminare l'aula").
+     * @param[in] descrizione Spiegazione sotto il titolo.
+     * @param[in] dati Righe etichetta | valore che identificano l'elemento.
+     * @param[in] prenotazioni Numero di prenotazioni associate, da mettere in evidenza.
+     * @param[in] nota Suggerimento mostrato sotto la tabella.
+     */
+    static void blocco(String titolo, String descrizione, Map<String, Node> dati,
+            int prenotazioni, String nota) {
+        String numero = prenotazioni == 1 ? UNA_ASSOCIATA : prenotazioni + SUFFISSO_ASSOCIATE;
+        VBox corpo = new VBox(14);
+        corpo.getChildren().add(tabellaDati(dati, numero, true));
+        corpo.getChildren().add(nota(nota));
+        mostraInformazione(iconaModale(ICONA_ATTENZIONE, "attenzione"), titolo, descrizione, corpo);
+    }
+
+    /**
+     * @brief Chiede l'ambito della cancellazione di un'occorrenza, mostrandone i dati (IU4.2).
+     *
+     * @pre `dati != null` (può essere vuota).
+     *
+     * @param[in] dati Righe etichetta | valore che identificano l'occorrenza.
+     * @return La scelta dell'Operatore; AmbitoCancellazione#ANNULLA se ha
+     *         annullato o chiuso la finestra.
+     */
+    static AmbitoCancellazione ambitoCancellazione(Map<String, Node> dati) {
+        final AmbitoCancellazione[] scelta = {AmbitoCancellazione.ANNULLA};
+        ToggleGroup gruppo = new ToggleGroup();
+        VBox soloQuesta = opzione(gruppo, SCELTA_SOLO_QUESTA, SPIEGAZIONE_SOLO_QUESTA,
+                AmbitoCancellazione.SOLO_QUESTA);
+        VBox successive = opzione(gruppo, SCELTA_SUCCESSIVE, SPIEGAZIONE_SUCCESSIVE,
+                AmbitoCancellazione.QUESTA_E_SUCCESSIVE);
+        gruppo.selectToggle(gruppo.getToggles().get(0));
+        VBox corpo = new VBox(14);
+        if (!dati.isEmpty()) {
+            corpo.getChildren().add(tabellaDati(dati, null, false));
+        }
+        VBox opzioni = new VBox(8, soloQuesta, successive);
+        corpo.getChildren().add(opzioni);
+
+        Button annulla = pulsante(PULSANTE_ANNULLA, "bottone");
+        Button elimina = pulsante(PULSANTE_ELIMINA, "bottone", "bottone-distruttivo", "bottone-con-icona");
+        elimina.setGraphic(icona(ICONA_CESTINO, "icona-16", "tratto-bianco"));
+        VBox scheda = scheda(LARGHEZZA_DIALOGO + 40, iconaModale(ICONA_CESTINO, "pericolo"),
+                TITOLO_AMBITO, DESCRIZIONE_AMBITO, corpo, annulla, elimina);
+        Stage finestra = creaModale(scheda, null);
+        chiudiCon(finestra, scheda);
+        annulla.setOnAction(e -> finestra.close());
+        annulla.setCancelButton(true);
+        elimina.setOnAction(e -> {
+            scelta[0] = (AmbitoCancellazione) gruppo.getSelectedToggle().getUserData();
+            finestra.close();
+        });
+        finestra.showAndWait();
+        return scelta[0];
+    }
+
+    /**
+     * @brief Mostra un errore con un titolo scelto da chi chiama.
+     *
+     * @pre `titolo != null && messaggio != null`
+     *
+     * @param[in] titolo Titolo del dialogo.
+     * @param[in] messaggio Testo dell'errore.
+     */
+    static void errore(String titolo, String messaggio) {
+        mostraInformazione(iconaModale(ICONA_ERRORE, "pericolo"), titolo, messaggio, null);
+    }
+
+    /**
+     * @brief Mostra un avviso temporaneo di operazione riuscita, in basso a destra.
+     *
+     * Se la finestra principale non è ancora registrata non mostra nulla.
+     *
+     * @pre `titolo != null && testo != null`
+     *
+     * @param[in] titolo Titolo dell'avviso (es. "Aula aggiunta").
+     * @param[in] testo Dettaglio dell'avviso.
+     */
+    static void avviso(String titolo, String testo) {
+        avviso(titolo, testo, ICONA_SPUNTA, DURATA_AVVISO);
+    }
+
+    // ========================================== finestre modali del package
+
+    /**
+     * @brief Registra la finestra principale, proprietaria di tutti i modali.
+     *
+     * @pre `finestra != null && radice != null`; `radice` è la radice della
+     *      scena della finestra.
+     *
+     * @param[in] finestra Finestra principale.
+     * @param[in] radice Radice della finestra, su cui posare velo e avvisi.
+     */
+    static void registraFinestraPrincipale(Stage finestra, StackPane radice) {
+        finestraPrincipale = finestra;
+        radicePrincipale = radice;
+        FINESTRE.remove(finestra);
+        FINESTRE.addLast(finestra);
+    }
+
+    /**
+     * @brief Crea una finestra modale senza bordi che contiene la scheda indicata.
+     *
+     * La finestra ha come proprietaria l'ultima finestra aperta (la principale
+     * o un altro modale) e la blocca finché è aperta. Mentre un modale è aperto
+     * sopra la finestra principale, questa è coperta da un velo scuro. Il tasto
+     * Esc e la chiusura dal sistema eseguono `allAnnullamento`. La scheda si
+     * può trascinare dall'intestazione.
+     *
+     * La finestra va creata a ogni apertura: la stessa scheda può essere
+     * riusata, perché viene spostata nella nuova finestra.
+     *
+     * @pre `scheda != null`
+     *
+     * @param[in] scheda Contenuto del modale (stile `modale`).
+     * @param[in] allAnnullamento Azione eseguita con Esc o con la chiusura dal
+     *                            sistema; `null` per chiudere la finestra.
+     * @return La finestra, non ancora mostrata.
+     */
+    static Stage creaModale(Region scheda, Runnable allAnnullamento) {
+        final Stage finestra = new Stage(StageStyle.TRANSPARENT);
+        Stage proprietaria = FINESTRE.peekFirst();
+        if (proprietaria != null) {
+            finestra.initOwner(proprietaria);
+            finestra.initModality(Modality.WINDOW_MODAL);
+        } else {
+            finestra.initModality(Modality.APPLICATION_MODAL);
+        }
+        final boolean sullaPrincipale = proprietaria != null && proprietaria == finestraPrincipale;
+        if (proprietaria != null && proprietaria.getTitle() != null) {
+            finestra.setTitle(proprietaria.getTitle());
+        }
+
+        StackPane ombra = new StackPane(scheda);
+        ombra.getStyleClass().add("ombra-modale");
+        Scene scena = new Scene(ombra);
+        scena.setFill(Color.TRANSPARENT);
+        scena.getStylesheets().add(foglioStile());
+        finestra.setScene(scena);
+
+        final Runnable annulla = allAnnullamento != null ? allAnnullamento : finestra::close;
+        scena.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                e.consume();
+                annulla.run();
+            }
+        });
+        finestra.setOnCloseRequest(e -> {
+            e.consume();
+            annulla.run();
+        });
+        rendiTrascinabile(finestra, scheda);
+
+        finestra.addEventHandler(WindowEvent.WINDOW_SHOWING, e -> {
+            FINESTRE.remove(finestra);
+            FINESTRE.addFirst(finestra);
+            if (sullaPrincipale) {
+                mostraVelo(true);
+            }
+        });
+        finestra.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> centra(finestra));
+        finestra.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> {
+            FINESTRE.remove(finestra);
+            if (sullaPrincipale) {
+                mostraVelo(false);
+            }
+        });
+        return finestra;
+    }
+
+    /**
+     * @brief Esegue in sottofondo un'operazione che può inviare e-mail.
+     *
+     * Il server SMTP è remoto e può impiegare fino a qualche secondo per
+     * messaggio (NF18): l'operazione gira quindi in un `Task`, mentre la
+     * finestra attiva non accetta comandi e, dopo un breve ritardo, mostra
+     * l'indicatore modale "Invio e-mail in corso…". Al termine, sul thread
+     * dell'interfaccia grafica, chiama `successo` con il risultato oppure
+     * `fallimento` con l'eccezione sollevata.
+     *
+     * L'operazione non deve toccare l'interfaccia grafica.
+     *
+     * @pre Nessun parametro è `null`.
+     *
+     * @tparam T Tipo del risultato dell'operazione.
+     * @param[in] operazione Operazione da eseguire (chiamata a un gestore).
+     * @param[in] successo Azione da eseguire con il risultato.
+     * @param[in] fallimento Azione da eseguire con l'eccezione.
+     */
+    static <T> void inSottofondo(final Callable<T> operazione, final Consumer<T> successo,
+            final Consumer<Throwable> fallimento) {
+        final Task<T> compito = new Task<T>() {
+            @Override
+            protected T call() throws Exception {
+                return operazione.call();
+            }
+        };
+        final Stage attiva = FINESTRE.peekFirst();
+        final EventHandler<InputEvent> blocco = Event::consume;
+        if (attiva != null && attiva.getScene() != null) {
+            attiva.getScene().addEventFilter(InputEvent.ANY, blocco);
+        }
+        final Stage[] indicatore = {null};
+        final PauseTransition attesa = new PauseTransition(RITARDO_INDICATORE);
+        attesa.setOnFinished(e -> {
+            if (!compito.isDone()) {
+                indicatore[0] = creaModale(schedaIndicatore(), () -> { });
+                indicatore[0].show();
+            }
+        });
+        final Runnable termina = () -> {
+            attesa.stop();
+            if (attiva != null && attiva.getScene() != null) {
+                attiva.getScene().removeEventFilter(InputEvent.ANY, blocco);
+            }
+            if (indicatore[0] != null) {
+                indicatore[0].close();
+            }
+        };
+        compito.setOnSucceeded(e -> {
+            termina.run();
+            successo.accept(compito.getValue());
+        });
+        compito.setOnFailed(e -> {
+            termina.run();
+            fallimento.accept(compito.getException());
+        });
+        Thread esecutore = new Thread(compito, "isitfree-operazione");
+        esecutore.setDaemon(true);
+        attesa.play();
+        esecutore.start();
+    }
+
+    /**
+     * @brief Mostra un errore imprevisto (eccezione non prevista dai contratti).
+     *
+     * @pre `causa != null`
+     *
+     * @param[in] causa Eccezione ricevuta.
+     */
+    static void erroreImprevisto(Throwable causa) {
+        errore(ERRORE_IMPREVISTO + causa);
+    }
+
+    // ============================================ elementi grafici comuni
+
+    /**
+     * @brief Restituisce l'indirizzo del foglio di stile dell'applicazione.
+     *
+     * @return L'URL del file `stile.css`.
+     */
+    static String foglioStile() {
+        return Dialoghi.class.getResource(FOGLIO_STILE).toExternalForm();
+    }
+
+    /**
+     * @brief Crea un'icona lineare in un riquadro di dimensione fissa.
+     *
+     * @pre `percorso != null && dimensione != null`
+     *
+     * @param[in] percorso Dati del percorso SVG (viewBox 24).
+     * @param[in] dimensione Classe di stile della dimensione (es. `icona-16`).
+     * @param[in] classiTratto Classi di stile aggiuntive del tratto (colore, spessore).
+     * @return Il riquadro con l'icona.
+     */
+    static StackPane icona(String percorso, String dimensione, String... classiTratto) {
+        SVGPath tratto = new SVGPath();
+        tratto.setContent(percorso);
+        tratto.getStyleClass().add("tratto");
+        tratto.getStyleClass().addAll(classiTratto);
+        StackPane riquadro = new StackPane(tratto);
+        riquadro.getStyleClass().add(dimensione);
+        riquadro.setMouseTransparent(true);
+        return riquadro;
+    }
+
+    /**
+     * @brief Crea l'icona di una dotazione (16 px), come nelle tavole.
+     *
+     * @pre `dotazione != null`
+     *
+     * @param[in] dotazione Dotazione da disegnare.
+     * @return Il riquadro con l'icona.
+     */
+    static StackPane iconaDotazione(Dotazione dotazione) {
+        String percorso = ICONE_DOTAZIONI.get(dotazione.name());
+        SVGPath tratto = new SVGPath();
+        tratto.setContent(percorso != null ? percorso : ICONA_DOTAZIONE_GENERICA);
+        tratto.getStyleClass().add("tratto-dotazione");
+        StackPane riquadro = new StackPane(tratto);
+        riquadro.getStyleClass().add("icona-16");
+        riquadro.setMouseTransparent(true);
+        return riquadro;
+    }
+
+    /**
+     * @brief Ritaglia una regione con angoli arrotondati, così il contenuto non esce dal bordo.
+     *
+     * @pre `regione != null && raggio >= 0`
+     *
+     * @param[in,out] regione Regione da ritagliare.
+     * @param[in] raggio Raggio degli angoli.
+     */
+    static void arrotonda(Region regione, double raggio) {
+        Rectangle ritaglio = new Rectangle();
+        ritaglio.setArcWidth(raggio * 2);
+        ritaglio.setArcHeight(raggio * 2);
+        ritaglio.widthProperty().bind(regione.widthProperty());
+        ritaglio.heightProperty().bind(regione.heightProperty());
+        regione.setClip(ritaglio);
+    }
+
+    /**
+     * @brief Crea l'etichetta del codice di un'aula in un riquadrino grigio.
+     *
+     * @pre `codice != null`
+     *
+     * @param[in] codice Testo da mostrare.
+     * @return L'etichetta.
+     */
+    static Label chipCodice(String codice) {
+        Label chip = new Label(codice);
+        chip.getStyleClass().add("chip-codice");
+        chip.setMinWidth(Region.USE_PREF_SIZE);
+        return chip;
+    }
+
+    /**
+     * @brief Crea l'etichetta di un valore per le tabelle dei dialoghi.
+     *
+     * @pre `testo != null`
+     *
+     * @param[in] testo Testo da mostrare.
+     * @param[in] classi Classi di stile aggiuntive.
+     * @return L'etichetta.
+     */
+    static Label valore(String testo, String... classi) {
+        Label etichetta = new Label(testo);
+        etichetta.getStyleClass().addAll(classi);
+        etichetta.setWrapText(true);
+        return etichetta;
+    }
+
+    /**
+     * @brief Scrive un testo con l'iniziale maiuscola (i motivi degli errori sono in minuscolo).
+     *
+     * @param[in] testo Testo da trasformare; può essere vuoto.
+     * @return Il testo con il primo carattere maiuscolo.
+     */
+    static String conMaiuscola(String testo) {
+        if (testo == null || testo.isEmpty()) {
+            return testo;
+        }
+        return Character.toUpperCase(testo.charAt(0)) + testo.substring(1);
+    }
+
+    /**
+     * @brief Crea un pulsante con le classi di stile indicate.
+     *
+     * @param[in] testo Testo del pulsante.
+     * @param[in] classi Classi di stile.
+     * @return Il pulsante.
+     */
+    static Button pulsante(String testo, String... classi) {
+        Button bottone = new Button(testo);
+        bottone.getStyleClass().setAll(classi);
+        bottone.setMinWidth(Region.USE_PREF_SIZE);
+        return bottone;
+    }
+
+    /**
+     * @brief Mostra o nasconde un nodo, togliendolo anche dall'impaginazione quando è nascosto.
+     *
+     * @param[in,out] nodo Nodo da mostrare o nascondere.
+     * @param[in] visibile `true` per mostrarlo.
+     */
+    static void mostra(Node nodo, boolean visibile) {
+        nodo.setVisible(visibile);
+        nodo.setManaged(visibile);
+    }
+
+    /**
+     * @brief Restituisce la larghezza occupata dall'etichetta di un campo di una banda di ricerca.
+     *
+     * Le bande distribuiscono tra le caselle di testo solo lo spazio che
+     * resta dopo le etichette, così un'etichetta non viene mai troncata.
+     *
+     * @pre Il primo figlio di `campo` è l'etichetta.
+     *
+     * @param[in] campo Riquadro del campo: etichetta seguita dalla casella.
+     * @return La larghezza preferita dell'etichetta più i margini interni del riquadro.
+     */
+    static double larghezzaEtichetta(HBox campo) {
+        Insets margini = campo.getInsets();
+        return campo.getChildren().get(0).prefWidth(-1) + margini.getLeft() + margini.getRight();
+    }
+
+    /**
+     * @brief Segna un campo di un modulo come errato, oppure lo riporta allo stato normale (IU2.2).
+     *
+     * Con un motivo, il bordo del campo diventa rosso e sotto il campo compare
+     * il motivo al posto del suggerimento; senza motivo tutto torna normale.
+     *
+     * @param[in,out] campo Riquadro del campo (prende la classe `errore`).
+     * @param[in,out] messaggio Etichetta sotto il campo che riporta il motivo.
+     * @param[in,out] aiuto Suggerimento sotto il campo, nascosto durante l'errore; può essere `null`.
+     * @param[in] motivo Motivo dell'errore, in minuscolo; `null` se il campo è valido.
+     */
+    static void segnaCampo(Region campo, Label messaggio, Node aiuto, String motivo) {
+        boolean errore = motivo != null;
+        campo.getStyleClass().remove(CLASSE_ERRORE);
+        if (errore) {
+            campo.getStyleClass().add(CLASSE_ERRORE);
+            messaggio.setText(conMaiuscola(motivo));
+            if (messaggio.getGraphic() == null) {
+                messaggio.setGraphic(icona(ICONA_ERRORE, "icona-13", "tratto-rosso"));
+            }
+        }
+        mostra(messaggio, errore);
+        if (aiuto != null) {
+            mostra(aiuto, !errore);
+        }
+    }
+
+    /**
+     * @brief Compone il testo del riquadro d'errore di un modulo.
+     *
+     * Con un solo campo errato riporta "Etichetta: motivo." (IU2.2); con più
+     * campi invita a correggere quelli evidenziati.
+     *
+     * @pre `errori` non è vuota.
+     *
+     * @param[in] errori Campi errati e motivi, come in DatiNonValidiException.
+     * @param[in] etichette Etichette visibili dei campi, per nome del campo.
+     * @return Il testo.
+     */
+    static String testoErrori(Map<String, String> errori, Map<String, String> etichette) {
+        if (errori.size() == 1) {
+            Map.Entry<String, String> errore = errori.entrySet().iterator().next();
+            return etichetta(errore.getKey(), etichette) + ": " + errore.getValue() + ".";
+        }
+        return PREFISSO_CORREGGI + errori.size() + SUFFISSO_CORREGGI;
+    }
+
+    /**
+     * @brief Restituisce l'etichetta visibile di un campo (es. `oraInizio` -> "Ora di inizio").
+     *
+     * @param[in] campo Nome del campo usato dal dominio.
+     * @param[in] etichette Etichette visibili dei campi, per nome del campo.
+     * @return L'etichetta, oppure il nome con l'iniziale maiuscola se non è tra le etichette.
+     */
+    static String etichetta(String campo, Map<String, String> etichette) {
+        String testo = etichette.get(campo);
+        return testo != null ? testo : conMaiuscola(campo);
+    }
+
+    /**
+     * @brief Restituisce il nome breve del giorno della settimana (es. "Lun").
+     *
+     * @pre `data != null`
+     *
+     * @param[in] data Giorno.
+     * @return Il nome breve, in italiano, con l'iniziale maiuscola.
+     */
+    static String giornoBreve(LocalDate data) {
+        return conMaiuscola(data.getDayOfWeek().getDisplayName(TextStyle.SHORT, ITALIANO));
+    }
+
+    /**
+     * @brief Restituisce il nome intero del giorno della settimana (es. "Lunedì").
+     *
+     * @pre `data != null`
+     *
+     * @param[in] data Giorno.
+     * @return Il nome, in italiano, con l'iniziale maiuscola.
+     */
+    static String giorno(LocalDate data) {
+        return conMaiuscola(data.getDayOfWeek().getDisplayName(TextStyle.FULL, ITALIANO));
+    }
+
+    /**
+     * @brief Scrive la fascia oraria di un intervallo (es. "09:00–11:00").
+     *
+     * @pre `intervallo != null`
+     *
+     * @param[in] intervallo Intervallo da scrivere.
+     * @return Ora di inizio e ora di fine nel formato hh:mm (IU1.9).
+     */
+    static String orario(Intervallo intervallo) {
+        return Formati.ora(intervallo.getOraInizio()) + TRATTINO_ORARIO + Formati.ora(intervallo.getOraFine());
+    }
+
+    /**
+     * @brief Disegna la strumentazione di un'aula: un'icona per dotazione presente, un punto per quella assente.
+     *
+     * Ogni dotazione occupa sempre lo stesso posto, così le colonne restano
+     * allineate tra le righe; il suggerimento dice il nome della dotazione.
+     *
+     * @pre `presenti != null`
+     *
+     * @param[in] presenti Dotazioni dell'aula.
+     * @return La fila di icone.
+     */
+    static HBox iconeStrumentazione(Set<Dotazione> presenti) {
+        HBox icone = new HBox(10);
+        icone.setAlignment(Pos.CENTER_LEFT);
+        for (Dotazione dotazione : Dotazione.values()) {
+            StackPane posto = new StackPane();
+            posto.getStyleClass().add("icona-16");
+            String etichetta = dotazione.getEtichetta();
+            if (presenti.contains(dotazione)) {
+                posto.getChildren().add(iconaDotazione(dotazione));
+                Tooltip.install(posto, new Tooltip(etichetta));
+            } else {
+                Circle punto = new Circle(2);
+                punto.getStyleClass().add("punto-assente");
+                posto.getChildren().add(punto);
+                Tooltip.install(posto, new Tooltip(SENZA + etichetta.toLowerCase()));
+            }
+            icone.getChildren().add(posto);
+        }
+        return icone;
+    }
+
+    /**
+     * @brief Imposta come sono scritte le voci di un elenco di scelta.
+     *
+     * La voce `null` (es. "Tutte le aule") è scritta con `testoNullo`; se
+     * `testoNullo` è `null`, a elenco vuoto compare in grigio il testo
+     * segnaposto dell'elenco.
+     *
+     * @pre `elenco != null && testo != null`
+     *
+     * @tparam T Tipo delle voci.
+     * @param[in,out] elenco Elenco da impostare.
+     * @param[in] testo Funzione che scrive una voce non `null`.
+     * @param[in] testoNullo Testo della voce `null`; può essere `null`.
+     */
+    static <T> void descriviScelte(final ComboBox<T> elenco, final Function<T, String> testo,
+            final String testoNullo) {
+        elenco.setCellFactory(l -> new ListCell<T>() {
+            @Override
+            protected void updateItem(T voce, boolean vuota) {
+                super.updateItem(voce, vuota);
+                setText(vuota ? null : (voce == null ? testoNullo : testo.apply(voce)));
+            }
+        });
+        elenco.setButtonCell(new ListCell<T>() {
+            @Override
+            protected void updateItem(T voce, boolean vuota) {
+                super.updateItem(voce, vuota);
+                getStyleClass().remove(CLASSE_SEGNAPOSTO);
+                if (voce != null && !vuota) {
+                    setText(testo.apply(voce));
+                } else if (testoNullo != null) {
+                    setText(testoNullo);
+                } else {
+                    setText(elenco.getPromptText());
+                    getStyleClass().add(CLASSE_SEGNAPOSTO);
+                }
+            }
+        });
+    }
+
+    /**
+     * @brief Imposta un selettore di data perché scriva e legga le date nel formato gg/mm/aaaa (IU1.9).
+     *
+     * @pre `selettore != null`
+     *
+     * @param[in,out] selettore Selettore da impostare.
+     */
+    static void impostaData(DatePicker selettore) {
+        selettore.setConverter(new StringConverter<LocalDate>() {
+            @Override
+            public String toString(LocalDate data) {
+                return data == null ? "" : Formati.data(data);
+            }
+
+            @Override
+            public LocalDate fromString(String testo) {
+                return leggiData(testo);
+            }
+        });
+        selettore.setPromptText(SEGNAPOSTO_DATA);
+    }
+
+    /**
+     * @brief Legge la data scritta in un selettore, anche se l'Operatore non ha ancora confermato il testo.
+     *
+     * @pre `selettore != null`
+     *
+     * @param[in] selettore Selettore da leggere.
+     * @return La data, oppure `null` se il testo è vuoto o non è una data valida.
+     */
+    static LocalDate leggiData(DatePicker selettore) {
+        return leggiData(selettore.getEditor().getText());
+    }
+
+    /**
+     * @brief Dice se il testo di un selettore di data è scritto ma non è una data valida.
+     *
+     * @pre `selettore != null`
+     *
+     * @param[in] selettore Selettore da controllare.
+     * @return `true` se il testo non è vuoto e non è una data nel formato gg/mm/aaaa.
+     */
+    static boolean dataNonValida(DatePicker selettore) {
+        String testo = selettore.getEditor().getText();
+        return testo != null && !testo.trim().isEmpty() && leggiData(testo) == null;
+    }
+
+    /**
+     * @brief Legge una data nel formato gg/mm/aaaa (sono ammessi giorno e mese di una cifra).
+     *
+     * @param[in] testo Testo da leggere; può essere `null`.
+     * @return La data, oppure `null` se il testo è vuoto o non è una data valida.
+     */
+    private static LocalDate leggiData(String testo) {
+        if (testo == null || testo.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(testo.trim(), LETTURA_DATA);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    // ======================================================= parti private
+
+    /**
+     * @brief Prepara la tabella dei disegni delle dotazioni (viewBox 16).
+     *
+     * @return Mappa non modificabile: nome del valore -> percorso SVG.
+     */
+    private static Map<String, String> creaIconeDotazioni() {
+        Map<String, String> icone = new HashMap<>();
+        icone.put("PROIETTORE", "M3 4.5h10a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H3"
+                + "A1.5 1.5 0 0 1 1.5 10V6A1.5 1.5 0 0 1 3 4.5zM8.7 8a1.8 1.8 0 1 0 3.6 0"
+                + "a1.8 1.8 0 1 0 -3.6 0M4 8h2.5M4 11.5v2M12 11.5v2");
+        icone.put("PRESE_ELETTRICHE", "M5.5 1.5v3.5M10.5 1.5v3.5M3.5 5h9v2.5a4.5 4.5 0 0 1-9 0z"
+                + "M8 12v2.5");
+        icone.put("COMPUTER", "M2.7 2.5h10.6a1.2 1.2 0 0 1 1.2 1.2v6.1a1.2 1.2 0 0 1-1.2 1.2H2.7"
+                + "a1.2 1.2 0 0 1-1.2-1.2V3.7a1.2 1.2 0 0 1 1.2-1.2zM6 14h4M8 11v3");
+        icone.put("LAVAGNA_INTERATTIVA", "M2.5 1.5h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11"
+                + "a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM4.5 7.5l2-2 2 2 3-3M5 14.5l1.5-4M11 14.5l-1.5-4");
+        icone.put("IMPIANTO_AUDIO", "M2 6h2.5L8 3v10L4.5 10H2zM10.5 5.5a3.5 3.5 0 0 1 0 5"
+                + "M12.5 3.5a6.5 6.5 0 0 1 0 9");
+        return Collections.unmodifiableMap(icone);
+    }
+
+    /**
+     * @brief Crea il riquadro colorato con l'icona dell'intestazione di un modale.
+     *
+     * @param[in] percorso Icona (viewBox 24).
+     * @param[in] variante Classe di stile del colore (`pericolo`, `attenzione`) o `null`.
+     * @return Il riquadro.
+     */
+    static StackPane iconaModale(String percorso, String variante) {
+        StackPane riquadro = new StackPane(icona(percorso, "icona-18"));
+        riquadro.getStyleClass().add("icona-modale");
+        if (variante != null) {
+            riquadro.getStyleClass().add(variante);
+        }
+        return riquadro;
+    }
+
+    /**
+     * @brief Costruisce la scheda di un dialogo: intestazione, corpo e piede con i pulsanti.
+     *
+     * Il pulsante × dell'intestazione ha l'identificativo `chiudiScheda`.
+     *
+     * @param[in] larghezza Larghezza della scheda.
+     * @param[in] iconaModale Riquadro con l'icona dell'intestazione.
+     * @param[in] titolo Titolo.
+     * @param[in] descrizione Testo sotto il titolo; può essere `null`.
+     * @param[in] corpo Contenuto tra intestazione e piede; può essere `null`.
+     * @param[in] pulsanti Pulsanti del piede, da sinistra a destra.
+     * @return La scheda.
+     */
+    private static VBox scheda(double larghezza, StackPane iconaModale, String titolo,
+            String descrizione, Node corpo, Button... pulsanti) {
+        Label etichettaTitolo = new Label(titolo);
+        etichettaTitolo.getStyleClass().add("titolo-modale");
+        etichettaTitolo.setWrapText(true);
+        VBox testi = new VBox(4, etichettaTitolo);
+        if (descrizione != null) {
+            Label etichettaDescrizione = new Label(descrizione);
+            etichettaDescrizione.getStyleClass().add("descrizione-modale");
+            etichettaDescrizione.setWrapText(true);
+            testi.getChildren().add(etichettaDescrizione);
+        }
+        HBox.setHgrow(testi, Priority.ALWAYS);
+        testi.setMinWidth(0);
+
+        Button chiudi = new Button();
+        chiudi.setId("chiudiScheda");
+        chiudi.getStyleClass().setAll("bottone-icona");
+        chiudi.setGraphic(icona(ICONA_CHIUDI, "icona-16", "tratto-spesso"));
+        chiudi.setAccessibleText(TESTO_CHIUDI);
+        chiudi.setFocusTraversable(false);
+
+        HBox intestazione = new HBox(iconaModale, testi, chiudi);
+        intestazione.getStyleClass().add("intestazione-modale");
+
+        VBox scheda = new VBox(intestazione);
+        scheda.getStyleClass().add("modale");
+        scheda.setPrefWidth(larghezza);
+        scheda.setMaxWidth(larghezza);
+        if (corpo != null) {
+            VBox contenitore = new VBox(corpo);
+            contenitore.getStyleClass().add("corpo-modale");
+            scheda.getChildren().add(contenitore);
+        }
+        HBox piede = new HBox(pulsanti);
+        piede.getStyleClass().add("piede-modale");
+        scheda.getChildren().add(piede);
+        return scheda;
+    }
+
+    /**
+     * @brief Collega il pulsante × di una scheda alla chiusura della finestra.
+     *
+     * @param[in] finestra Finestra che contiene la scheda.
+     * @param[in] scheda Scheda costruita con scheda().
+     */
+    private static void chiudiCon(final Stage finestra, VBox scheda) {
+        Node chiudi = scheda.lookup("#chiudiScheda");
+        if (chiudi instanceof Button) {
+            ((Button) chiudi).setOnAction(e -> finestra.close());
+        }
+    }
+
+    /**
+     * @brief Mostra un dialogo informativo con il solo pulsante "Ho capito".
+     *
+     * @param[in] iconaModale Riquadro con l'icona.
+     * @param[in] titolo Titolo.
+     * @param[in] descrizione Descrizione; può essere `null`.
+     * @param[in] corpo Contenuto; può essere `null`.
+     */
+    private static void mostraInformazione(StackPane iconaModale, String titolo, String descrizione,
+            Node corpo) {
+        Button ok = pulsante(PULSANTE_HO_CAPITO, "bottone", "bottone-primario");
+        ok.setDefaultButton(true);
+        VBox scheda = scheda(LARGHEZZA_DIALOGO, iconaModale, titolo, descrizione, corpo, ok);
+        Stage finestra = creaModale(scheda, null);
+        chiudiCon(finestra, scheda);
+        ok.setOnAction(e -> finestra.close());
+        finestra.setOnShown(e -> ok.requestFocus());
+        finestra.showAndWait();
+    }
+
+    /**
+     * @brief Costruisce la tabellina etichetta | valore dei dialoghi (`<dl>` delle tavole).
+     *
+     * @param[in] dati Righe da mostrare.
+     * @param[in] prenotazioni Testo dell'ultima riga "Prenotazioni", o `null` per ometterla.
+     * @param[in] evidenza `true` per evidenziare in ambra l'ultima riga.
+     * @return La tabella.
+     */
+    private static VBox tabellaDati(Map<String, Node> dati, String prenotazioni, boolean evidenza) {
+        VBox tabella = new VBox();
+        tabella.getStyleClass().add("tabella-dati");
+        Iterator<Map.Entry<String, Node>> voci = dati.entrySet().iterator();
+        while (voci.hasNext()) {
+            Map.Entry<String, Node> voce = voci.next();
+            boolean ultima = !voci.hasNext() && prenotazioni == null;
+            tabella.getChildren().add(rigaDati(voce.getKey(), voce.getValue(), ultima));
+        }
+        if (prenotazioni != null) {
+            Circle pallino = new Circle(4);
+            pallino.getStyleClass().add("pallino-ambra");
+            Label numero = valore(prenotazioni, "valore-avviso");
+            HBox valore = new HBox(8, pallino, numero);
+            valore.setAlignment(Pos.CENTER_LEFT);
+            HBox riga = rigaDati(ETICHETTA_PRENOTAZIONI, valore, true);
+            if (evidenza) {
+                riga.getStyleClass().add("evidenza-avviso");
+            }
+            tabella.getChildren().add(riga);
+        }
+        arrotonda(tabella, 8);
+        return tabella;
+    }
+
+    /**
+     * @brief Costruisce una riga della tabellina dei dialoghi.
+     *
+     * @param[in] chiave Etichetta della riga.
+     * @param[in] contenuto Valore della riga.
+     * @param[in] ultima `true` se è l'ultima riga (senza bordo inferiore).
+     * @return La riga.
+     */
+    private static HBox rigaDati(String chiave, Node contenuto, boolean ultima) {
+        Label etichetta = new Label(chiave);
+        StackPane cellaChiave = new StackPane(etichetta);
+        StackPane.setAlignment(etichetta, Pos.CENTER_LEFT);
+        cellaChiave.getStyleClass().add("chiave-dati");
+        HBox cellaValore = new HBox(contenuto);
+        cellaValore.getStyleClass().add("valore-dati");
+        HBox.setHgrow(cellaValore, Priority.ALWAYS);
+        HBox riga = new HBox(cellaChiave, cellaValore);
+        riga.getStyleClass().add("riga-dati");
+        if (ultima) {
+            riga.getStyleClass().add("ultima");
+        }
+        return riga;
+    }
+
+    /**
+     * @brief Crea una nota con l'icona (i) e il testo indicato.
+     *
+     * @param[in] testo Testo della nota.
+     * @return La nota.
+     */
+    private static HBox nota(String testo) {
+        Label etichetta = valore(testo);
+        HBox nota = new HBox(8, icona(ICONA_INFO, "icona-14", "tratto-spesso", "tratto-grigio"), etichetta);
+        nota.getStyleClass().add("nota");
+        return nota;
+    }
+
+    /**
+     * @brief Crea una delle opzioni a scelta del dialogo IU4.2.
+     *
+     * @param[in] gruppo Gruppo delle opzioni.
+     * @param[in] titolo Testo dell'opzione.
+     * @param[in] spiegazione Spiegazione sotto il testo.
+     * @param[in] valore Scelta corrispondente.
+     * @return Il riquadro dell'opzione, che si seleziona con un clic.
+     */
+    private static VBox opzione(ToggleGroup gruppo, String titolo, String spiegazione,
+            AmbitoCancellazione valore) {
+        final RadioButton radio = new RadioButton();
+        radio.setToggleGroup(gruppo);
+        radio.setUserData(valore);
+        Label etichettaTitolo = new Label(titolo);
+        etichettaTitolo.getStyleClass().add("titolo-opzione");
+        Label etichettaSpiegazione = new Label(spiegazione);
+        etichettaSpiegazione.getStyleClass().add("testo-opzione");
+        VBox testi = new VBox(2, etichettaTitolo, etichettaSpiegazione);
+        HBox riga = new HBox(12, radio, testi);
+        riga.setAlignment(Pos.TOP_LEFT);
+        final VBox riquadro = new VBox(riga);
+        riquadro.getStyleClass().add("opzione-scelta");
+        riquadro.setOnMouseClicked(e -> radio.setSelected(true));
+        radio.selectedProperty().addListener((o, prima, ora) -> {
+            if (ora) {
+                riquadro.getStyleClass().add("selezionata");
+            } else {
+                riquadro.getStyleClass().remove("selezionata");
+            }
+        });
+        return riquadro;
+    }
+
+    /**
+     * @brief Crea l'elenco degli indirizzi dell'esito dell'invio.
+     *
+     * @param[in] titolo Intestazione dell'elenco.
+     * @param[in] indirizzi Indirizzi da elencare.
+     * @param[in] nonRaggiunti `true` per evidenziarli come non raggiunti.
+     * @return L'elenco.
+     */
+    private static VBox elencoIndirizzi(String titolo, List<String> indirizzi, boolean nonRaggiunti) {
+        Label intestazione = new Label(titolo);
+        intestazione.getStyleClass().add("etichetta-sezione-modale");
+        VBox elenco = new VBox();
+        elenco.getStyleClass().add("elenco-modale");
+        for (int i = 0; i < indirizzi.size(); i++) {
+            Label indirizzo = new Label(indirizzi.get(i));
+            if (nonRaggiunti) {
+                indirizzo.getStyleClass().add("indirizzo-non-raggiunto");
+            }
+            HBox riga = new HBox(10, icona(nonRaggiunti ? ICONA_ERRORE : ICONA_SPUNTA, "icona-16",
+                    nonRaggiunti ? "tratto-rosso" : "tratto-verde"), indirizzo);
+            riga.setAlignment(Pos.CENTER_LEFT);
+            VBox voce = new VBox(riga);
+            voce.getStyleClass().add("voce-elenco");
+            if (i == indirizzi.size() - 1) {
+                voce.getStyleClass().add("ultima");
+            }
+            elenco.getChildren().add(voce);
+        }
+        ScrollPane scorrimento = new ScrollPane(elenco);
+        scorrimento.getStyleClass().add("scorrimento-elenco");
+        scorrimento.setFitToWidth(true);
+        scorrimento.setMaxHeight(180);
+        scorrimento.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        return new VBox(6, intestazione, scorrimento);
+    }
+
+    /**
+     * @brief Costruisce la scheda dell'indicatore "Invio e-mail in corso…".
+     *
+     * @return La scheda.
+     */
+    private static VBox schedaIndicatore() {
+        ProgressIndicator rotella = new ProgressIndicator();
+        // dimensione fissa: altrimenti la riga la schiaccia per far posto al testo
+        rotella.setMinSize(28, 28);
+        rotella.setPrefSize(28, 28);
+        rotella.setMaxSize(28, 28);
+        Label titolo = new Label(TITOLO_INVIO_IN_CORSO);
+        titolo.getStyleClass().add("titolo-modale");
+        Label testo = new Label(TESTO_INVIO_IN_CORSO);
+        testo.getStyleClass().add("descrizione-modale");
+        testo.setWrapText(true);
+        VBox testi = new VBox(4, titolo, testo);
+        HBox.setHgrow(testi, Priority.ALWAYS);
+        HBox riga = new HBox(16, rotella, testi);
+        riga.getStyleClass().add("indicatore");
+        VBox scheda = new VBox(riga);
+        scheda.getStyleClass().add("modale");
+        scheda.setPrefWidth(400);
+        scheda.setMaxWidth(400);
+        return scheda;
+    }
+
+    /**
+     * @brief Mostra un avviso temporaneo con l'icona e la durata indicate.
+     *
+     * @param[in] titolo Titolo dell'avviso.
+     * @param[in] testo Dettaglio dell'avviso.
+     * @param[in] percorsoIcona Icona (viewBox 24).
+     * @param[in] durata Tempo dopo il quale l'avviso scompare.
+     */
+    private static void avviso(String titolo, String testo, String percorsoIcona, Duration durata) {
+        if (radicePrincipale == null) {
+            return;
+        }
+        if (stratoAvvisi == null) {
+            stratoAvvisi = new VBox();
+            stratoAvvisi.getStyleClass().add("strato-avvisi");
+            stratoAvvisi.setPickOnBounds(false);
+            stratoAvvisi.setAlignment(Pos.BOTTOM_RIGHT);
+            stratoAvvisi.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            StackPane.setAlignment(stratoAvvisi, Pos.BOTTOM_RIGHT);
+            radicePrincipale.getChildren().add(stratoAvvisi);
+        }
+        stratoAvvisi.toFront();
+
+        StackPane simbolo = new StackPane(icona(percorsoIcona, "icona-14"));
+        simbolo.getStyleClass().add("toast-icona");
+        if (percorsoIcona.equals(ICONA_POSTA)) {
+            simbolo.getStyleClass().add("posta");
+        }
+        Label etichettaTitolo = new Label(titolo);
+        etichettaTitolo.getStyleClass().add("toast-titolo");
+        Label etichettaTesto = new Label(testo);
+        etichettaTesto.getStyleClass().add("toast-testo");
+        etichettaTesto.setWrapText(true);
+        VBox testi = new VBox(2, etichettaTitolo, etichettaTesto);
+        HBox.setHgrow(testi, Priority.ALWAYS);
+        testi.setMinWidth(0);
+        Button chiudi = new Button();
+        chiudi.getStyleClass().setAll("bottone-icona");
+        chiudi.setPrefSize(26, 26);
+        chiudi.setMinSize(26, 26);
+        chiudi.setMaxSize(26, 26);
+        chiudi.setGraphic(icona(ICONA_CHIUDI, "icona-14", "tratto-spesso", "tratto-grigio"));
+        chiudi.setFocusTraversable(false);
+        final HBox toast = new HBox(simbolo, testi, chiudi);
+        toast.getStyleClass().add("toast");
+        stratoAvvisi.getChildren().add(toast);
+
+        final PauseTransition attesa = new PauseTransition(durata);
+        final Runnable togli = () -> {
+            attesa.stop();
+            FadeTransition dissolvenza = new FadeTransition(DISSOLVENZA, toast);
+            dissolvenza.setToValue(0);
+            dissolvenza.setOnFinished(e -> stratoAvvisi.getChildren().remove(toast));
+            dissolvenza.play();
+        };
+        chiudi.setOnAction(e -> togli.run());
+        attesa.setOnFinished(e -> togli.run());
+        toast.setOnMouseEntered(e -> attesa.pause());
+        toast.setOnMouseExited(e -> attesa.play());
+        attesa.play();
+    }
+
+    /**
+     * @brief Mostra o toglie il velo scuro sulla finestra principale.
+     *
+     * @param[in] visibile `true` all'apertura di un modale, `false` alla chiusura.
+     */
+    private static void mostraVelo(boolean visibile) {
+        if (radicePrincipale == null) {
+            return;
+        }
+        modaliSullaPrincipale += visibile ? 1 : -1;
+        if (modaliSullaPrincipale < 0) {
+            modaliSullaPrincipale = 0;
+        }
+        if (velo == null) {
+            velo = new Region();
+            velo.getStyleClass().add("velo");
+            velo.setManaged(true);
+        }
+        if (modaliSullaPrincipale > 0 && !radicePrincipale.getChildren().contains(velo)) {
+            radicePrincipale.getChildren().add(velo);
+            if (stratoAvvisi != null) {
+                stratoAvvisi.toFront();
+            }
+        } else if (modaliSullaPrincipale == 0) {
+            radicePrincipale.getChildren().remove(velo);
+        }
+    }
+
+    /**
+     * @brief Posiziona un modale al centro della sua proprietaria (o dello schermo).
+     *
+     * @param[in] finestra Modale appena mostrato.
+     */
+    private static void centra(Stage finestra) {
+        Window proprietaria = finestra.getOwner();
+        if (proprietaria == null) {
+            finestra.centerOnScreen();
+            return;
+        }
+        finestra.setX(proprietaria.getX() + (proprietaria.getWidth() - finestra.getWidth()) / 2);
+        finestra.setY(proprietaria.getY() + (proprietaria.getHeight() - finestra.getHeight()) / 2);
+    }
+
+    /**
+     * @brief Permette di spostare un modale trascinandone l'intestazione.
+     *
+     * @param[in] finestra Modale da spostare.
+     * @param[in] scheda Scheda del modale.
+     */
+    private static void rendiTrascinabile(final Stage finestra, Region scheda) {
+        final Node maniglia = scheda.lookup(".intestazione-modale");
+        if (maniglia == null) {
+            return;
+        }
+        final double[] inizio = new double[2];
+        maniglia.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> {
+            inizio[0] = e.getScreenX() - finestra.getX();
+            inizio[1] = e.getScreenY() - finestra.getY();
+        });
+        maniglia.addEventHandler(MouseEvent.MOUSE_DRAGGED, e -> {
+            finestra.setX(e.getScreenX() - inizio[0]);
+            finestra.setY(e.getScreenY() - inizio[1]);
+        });
     }
 }

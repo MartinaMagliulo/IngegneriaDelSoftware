@@ -3,7 +3,7 @@
  * @brief Definisce la classe PrenotazioniController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.2
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -326,6 +326,7 @@ public class PrenotazioniController {
         viste.getChildren().add(vistaSettimana);
         calendario.alCambioSelezione(this::aggiornaSelezione);
         calendario.alDoppioClic(this::onModifica);
+        calendario.alElimina(this::onElimina);
 
         mostraStatoVuoto(true);
         conteggio.setText(0 + SPAZIO + PRENOTAZIONI);

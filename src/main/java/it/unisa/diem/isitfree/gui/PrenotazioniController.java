@@ -3,7 +3,7 @@
  * @brief Definisce la classe PrenotazioniController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -29,7 +29,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
+import javafx.animation.Animation;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
+import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
@@ -49,6 +56,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * @brief Controller della sezione Prenotazioni: tabella, filtri e comandi (UC10-UC13).
@@ -172,6 +180,9 @@ public class PrenotazioniController {
     /** @brief Pesi della larghezza dei filtri Aula, Docente e Denominazione nella banda. */
     private static final double[] PESI_BANDA = {1.2, 1.2, 1};
 
+    /** @brief Durata dello scorrimento del riquadro bianco tra "Tabella" e "Calendario". */
+    private static final Duration DURATA_SCORRIMENTO_VISTA = Duration.millis(200);
+
     private GestorePrenotazioni gestore;
     private FiltroPrenotazioni filtro;
     private CalendarioController calendario;
@@ -195,6 +206,13 @@ public class PrenotazioniController {
     /** @brief Interruttore della vista calendario. */
     @FXML
     private ToggleButton vistaCalendario;
+    /** @brief Riquadro bianco dietro l'interruttore della vista attiva. */
+    @FXML
+    private Region indicatoreVista;
+    /** @brief Larghezza del riquadro della vista attiva, animata insieme alla sua posizione. */
+    private final DoubleProperty larghezzaIndicatore = new SimpleDoubleProperty();
+    /** @brief Scorrimento in corso del riquadro della vista attiva, `null` se non ce n'è mai stato uno. */
+    private Timeline scorrimentoIndicatore;
     /** @brief Riquadro con filtri, riga di stato e vista. */
     @FXML
     private VBox card;
@@ -294,6 +312,7 @@ public class PrenotazioniController {
         docente.valueProperty().addListener((o, prima, ora) -> aggiornaSeLibero());
         denominazione.textProperty().addListener((o, prima, ora) -> aggiornaSeLibero());
         banda.widthProperty().addListener((o, prima, ora) -> proporzionaBanda());
+        collegaIndicatoreVista();
 
         FXMLLoader caricatore = new FXMLLoader(PrenotazioniController.class.getResource(FXML_CALENDARIO));
         try {
@@ -605,6 +624,54 @@ public class PrenotazioniController {
      */
     private boolean inCalendario() {
         return vistaCalendario.isSelected();
+    }
+
+    /**
+     * @brief Fa seguire al riquadro bianco dell'interruttore la vista attiva.
+     *
+     * Il riquadro ha la larghezza della variabile larghezzaIndicatore e si
+     * sposta con translateX: a riposo coincide con il pulsante scelto e lo
+     * segue quando questo cambia misura (caratteri, scala dello schermo).
+     * Quando l'Operatore sceglie l'altra vista scorre sotto di essa.
+     *
+     * @see #scorriIndicatore(ToggleButton)
+     */
+    private void collegaIndicatoreVista() {
+        indicatoreVista.minWidthProperty().bind(larghezzaIndicatore);
+        indicatoreVista.prefWidthProperty().bind(larghezzaIndicatore);
+        indicatoreVista.maxWidthProperty().bind(larghezzaIndicatore);
+        for (final ToggleButton pulsante : new ToggleButton[] {vistaTabella, vistaCalendario}) {
+            pulsante.boundsInParentProperty().addListener((o, prima, ora) -> {
+                boolean scorre = scorrimentoIndicatore != null
+                        && scorrimentoIndicatore.getStatus() == Animation.Status.RUNNING;
+                if (pulsante.isSelected() && !scorre) {
+                    indicatoreVista.setTranslateX(pulsante.getLayoutX());
+                    larghezzaIndicatore.set(pulsante.getWidth());
+                }
+            });
+            pulsante.selectedProperty().addListener((o, prima, ora) -> {
+                if (ora) {
+                    scorriIndicatore(pulsante);
+                }
+            });
+        }
+    }
+
+    /**
+     * @brief Fa scorrere il riquadro bianco dell'interruttore fino al pulsante indicato.
+     *
+     * Se un altro scorrimento è in corso, il nuovo parte dal punto raggiunto.
+     *
+     * @param[in] pulsante Pulsante della vista appena scelta.
+     */
+    private void scorriIndicatore(ToggleButton pulsante) {
+        if (scorrimentoIndicatore != null) {
+            scorrimentoIndicatore.stop();
+        }
+        scorrimentoIndicatore = new Timeline(new KeyFrame(DURATA_SCORRIMENTO_VISTA,
+                new KeyValue(indicatoreVista.translateXProperty(), pulsante.getLayoutX(), Interpolator.EASE_BOTH),
+                new KeyValue(larghezzaIndicatore, pulsante.getWidth(), Interpolator.EASE_BOTH)));
+        scorrimentoIndicatore.play();
     }
 
     /**

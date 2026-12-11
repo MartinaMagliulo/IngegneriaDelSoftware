@@ -895,8 +895,11 @@
     -fx-stroke: #6B6B6B;
 }
 
+/* Variante dei modali: il contenuto sta al centro dello spazio, anche in verticale. */
 .stato-vuoto-compatto {
+    -fx-padding: 24;
     -fx-spacing: 6;
+    -fx-alignment: center;
 }
 
 .bottone-cerca {
@@ -913,10 +916,15 @@
     -fx-font-family: "Segoe UI Semibold";
 }
 
+/*
+ * -fx-text-alignment centra le righe tra loro; -fx-alignment centra il testo nel
+ * riquadro dell'etichetta, che è più largo del testo quando questo sta su una riga.
+ */
 .stato-vuoto-testo {
     -fx-font-size: 14px;
     -fx-text-fill: #6B6B6B;
     -fx-text-alignment: center;
+    -fx-alignment: center;
 }
 
 /* --------------------------------------------------- campi dei moduli */
@@ -1912,7 +1920,21 @@
     -fx-border-color: #E5E5E5;
     -fx-border-radius: 8;
     -fx-padding: 3;
+}
+
+.pulsanti-interruttore {
     -fx-spacing: 2;
+}
+
+/*
+ * Riquadro bianco della vista attiva. Sta dietro i pulsanti (che restano
+ * trasparenti) e PrenotazioniController lo fa scorrere sotto la vista scelta.
+ */
+.indicatore-interruttore {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 6;
+    -fx-effect: dropshadow(gaussian, rgba(10, 10, 10, 0.10), 4, 0, 0, 1);
+    -fx-min-height: 30; -fx-pref-height: 30; -fx-max-height: 30;
 }
 
 .interruttore .toggle-button {
@@ -1929,9 +1951,7 @@
 }
 
 .interruttore .toggle-button:selected {
-    -fx-background-color: #FFFFFF;
     -fx-text-fill: #171717;
-    -fx-effect: dropshadow(gaussian, rgba(10, 10, 10, 0.10), 4, 0, 0, 1);
 }
 
 .interruttore .toggle-button:selected .tratto {

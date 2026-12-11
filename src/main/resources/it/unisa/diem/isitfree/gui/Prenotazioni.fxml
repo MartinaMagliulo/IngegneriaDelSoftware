@@ -38,24 +38,29 @@
             <Label text="Le prenotazioni delle aule, in ordine di data e ora di inizio."
                    styleClass="descrizione-pagina"/>
         </VBox>
-        <HBox styleClass="interruttore" minWidth="-Infinity">
-            <ToggleButton fx:id="vistaTabella" text="Tabella" toggleGroup="$gruppoViste" selected="true"
-                          onAction="#onCambiaVista" mnemonicParsing="false">
-                <graphic>
-                    <StackPane styleClass="icona-14">
-                        <SVGPath styleClass="tratto, tratto-grigio" content="M4 4h16v16H4zM4 9.5h16M4 15h16M10 9.5V20"/>
-                    </StackPane>
-                </graphic>
-            </ToggleButton>
-            <ToggleButton fx:id="vistaCalendario" text="Calendario" toggleGroup="$gruppoViste"
-                          onAction="#onCambiaVista" mnemonicParsing="false">
-                <graphic>
-                    <StackPane styleClass="icona-14">
-                        <SVGPath styleClass="tratto, tratto-grigio" content="M5 4.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM3 9.5h18M8 2.5v4M16 2.5v4"/>
-                    </StackPane>
-                </graphic>
-            </ToggleButton>
-        </HBox>
+        <!-- Interruttore delle viste: il riquadro bianco (indicatoreVista) sta dietro i pulsanti e
+             scorre sotto la vista scelta. maxHeight: l'interruttore non si allunga fino all'altezza del titolo. -->
+        <StackPane styleClass="interruttore" alignment="CENTER_LEFT" minWidth="-Infinity" maxHeight="-Infinity">
+            <Region fx:id="indicatoreVista" styleClass="indicatore-interruttore"/>
+            <HBox styleClass="pulsanti-interruttore">
+                <ToggleButton fx:id="vistaTabella" text="Tabella" toggleGroup="$gruppoViste" selected="true"
+                              onAction="#onCambiaVista" mnemonicParsing="false">
+                    <graphic>
+                        <StackPane styleClass="icona-14">
+                            <SVGPath styleClass="tratto, tratto-grigio" content="M4 4h16v16H4zM4 9.5h16M4 15h16M10 9.5V20"/>
+                        </StackPane>
+                    </graphic>
+                </ToggleButton>
+                <ToggleButton fx:id="vistaCalendario" text="Calendario" toggleGroup="$gruppoViste"
+                              onAction="#onCambiaVista" mnemonicParsing="false">
+                    <graphic>
+                        <StackPane styleClass="icona-14">
+                            <SVGPath styleClass="tratto, tratto-grigio" content="M5 4.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM3 9.5h18M8 2.5v4M16 2.5v4"/>
+                        </StackPane>
+                    </graphic>
+                </ToggleButton>
+            </HBox>
+        </StackPane>
         <Button fx:id="disponibili" text="Aule disponibili" onAction="#onCercaDisponibilita" mnemonicParsing="false"
                 styleClass="bottone, bottone-barra" minWidth="-Infinity">
             <graphic>

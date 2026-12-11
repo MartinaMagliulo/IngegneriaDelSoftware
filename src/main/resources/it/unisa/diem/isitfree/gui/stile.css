@@ -3,7 +3,7 @@
  * @brief Foglio di stile dell'interfaccia grafica di IsItFree? (stile "SaaS" approvato dal gruppo).
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.0
+ * @version 1.1
  *
  * Colori e misure sono quelli delle tavole approvate (CONTESTO-DESIGN-UI.md):
  * testo #171717, secondario #6B6B6B, bordi #E5E5E5, menu e barre #FAFAFA,
@@ -157,7 +157,13 @@
     -fx-background-color: #F0F0F0;
 }
 
-.bottone:focused {
+/*
+ * Il fuoco di pulsanti e caselle si vede solo quando arriva dalla tastiera (Tab):
+ * :focus-visible, a differenza di :focused, non resta attivo dopo un clic del
+ * mouse, che altrimenti lascerebbe il pulsante evidenziato come al passaggio del
+ * mouse finché non si clicca altrove.
+ */
+.bottone:focus-visible {
     -fx-border-color: #13254A;
 }
 
@@ -179,7 +185,7 @@
     -fx-background-color: #0D1A35;
 }
 
-.bottone-primario:focused {
+.bottone-primario:focus-visible {
     -fx-border-color: #0D1A35;
 }
 
@@ -193,7 +199,7 @@
     -fx-background-color: #9E1F15;
 }
 
-.bottone-distruttivo:focused {
+.bottone-distruttivo:focus-visible {
     -fx-border-color: #7A1810;
 }
 
@@ -227,7 +233,13 @@
     -fx-text-fill: #B42318;
 }
 
+/*
+ * Pulsanti con la sola icona. L'allineamento al centro va scritto qui: i pulsanti
+ * creati da codice sostituiscono le classi di stile (getStyleClass().setAll) e
+ * perdono la classe "button" del tema, quindi l'icona finirebbe a sinistra.
+ */
 .bottone-icona {
+    -fx-alignment: center;
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-background-radius: 6;
@@ -242,11 +254,12 @@
     -fx-background-color: #F0F0F0;
 }
 
-.bottone-icona:focused {
+.bottone-icona:focus-visible {
     -fx-background-color: #F0F0F0;
 }
 
 .bottone-azione {
+    -fx-alignment: center;
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-background-radius: 6;
@@ -294,6 +307,20 @@
     -fx-alignment: center;
 }
 
+/*
+ * Il centro dell'icona (i) sta all'altezza del centro delle maiuscole del testo
+ * accanto. Centrata sulla riga, l'icona risulterebbe più alta delle lettere,
+ * perché le lettere stanno nella parte bassa della riga: sopra resta lo spazio
+ * per maiuscole e accenti, sotto solo quello per g, p e q. Il margine di 1 px in
+ * alto abbassa l'icona di mezzo pixel, che JavaFX arrotonda al pixel dello
+ * schermo: a 150% l'icona scende di un pixel, a 100% resta dov'è (misurato). Un
+ * margine, a differenza di uno spostamento (translate), viene arrotondato ai
+ * pixel, così l'icona resta nitida.
+ */
+.info {
+    -fx-padding: 1 0 0 0;
+}
+
 .tooltip {
     -fx-show-delay: 250ms;
     -fx-background-color: #171717;
@@ -307,6 +334,12 @@
 
 /* ------------------------------------------------------- menu laterale */
 
+/*
+ * Logo e icone stanno sempre a metà dei 64 px del menu compresso (logo da 28
+ * px a 18 px dal bordo, icone da 16 px a 24 px): così non si spostano quando
+ * il menu si comprime o si espande. Da qui i margini sinistri di .area-logo,
+ * .voce-menu e .stato-database.
+ */
 .menu-laterale {
     -fx-background-color: #FAFAFA;
     -fx-border-color: transparent #E5E5E5 transparent transparent;
@@ -317,13 +350,9 @@
     -fx-min-height: 52; -fx-pref-height: 52; -fx-max-height: 52;
     -fx-border-color: transparent transparent #E5E5E5 transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-padding: 0 16 0 16;
+    -fx-padding: 0 16 0 18;
     -fx-spacing: 10;
     -fx-alignment: center-left;
-}
-
-.menu-laterale.compresso .area-logo {
-    -fx-padding: 0 18 0 18;
 }
 
 .logo-quadrato {
@@ -357,7 +386,7 @@
     -fx-background-radius: 6;
     -fx-border-color: transparent;
     -fx-min-height: 34; -fx-pref-height: 34; -fx-max-height: 34;
-    -fx-padding: 0 10 0 10;
+    -fx-padding: 0 10 0 14;
     -fx-cursor: hand;
     -fx-alignment: center-left;
 }
@@ -410,7 +439,7 @@
 
 .stato-database {
     -fx-min-height: 38;
-    -fx-padding: 0 10 0 10;
+    -fx-padding: 0 10 0 14;
     -fx-spacing: 10;
     -fx-alignment: center-left;
 }
@@ -1122,7 +1151,7 @@
     -fx-padding: 2;
 }
 
-.check-box:focused .box {
+.check-box:focus-visible .box {
     -fx-border-color: #13254A;
 }
 
@@ -1302,6 +1331,14 @@
     -fx-border-color: #FECDCA;
     -fx-border-radius: 8;
     -fx-alignment: top-left;
+}
+
+/*
+ * L'icona, alta 16 px, sta all'altezza della prima riga del titolo: centrata sul
+ * blocco di testo risulterebbe più alta delle lettere (vedi il commento di .info).
+ */
+.banner-errore > .icona-16 {
+    -fx-translate-y: 2.5;
 }
 
 .banner-errore .titolo-banner {

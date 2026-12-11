@@ -3,7 +3,7 @@
  * @brief Definisce la classe di utilità Dialoghi.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -30,15 +30,19 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
+import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
 import javafx.event.Event;
 import javafx.event.EventHandler;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -60,6 +64,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
+import javafx.scene.text.Text;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
@@ -240,6 +245,25 @@ public final class Dialoghi {
     /** @brief Classe di stile di un campo errato. */
     private static final String CLASSE_ERRORE = "errore";
 
+    /** @brief Classe di stile delle icone (i) che spiegano un campo con un suggerimento. */
+    private static final String CLASSE_INFO = "info";
+
+    /** @brief Distanza verticale tra un'icona (i) e il suo suggerimento. */
+    private static final double DISTANZA_SUGGERIMENTO = 6;
+
+    /**
+     * @brief Discesa dell'icona accanto al messaggio d'errore di un campo, rispetto al centro della riga.
+     *
+     * Un'icona centrata sulla riga di testo sembra più alta delle lettere,
+     * perché le lettere stanno nella parte bassa della riga: l'icona scende
+     * fino a metà tra il centro delle maiuscole e quello delle minuscole
+     * (misurato a 100% e a 150%).
+     */
+    private static final double SPOSTAMENTO_OTTICO_ICONA = 1.5;
+
+    /** @brief Testo con cui misurare l'altezza di una riga: una maiuscola e una lettera discendente. */
+    private static final String PROVA_RIGA = "Ag";
+
     /** @brief Lingua dei nomi dei giorni. */
     private static final Locale ITALIANO = Locale.ITALIAN;
 
@@ -272,6 +296,12 @@ public final class Dialoghi {
 
     /** @brief Durata della dissolvenza di un avviso temporaneo. */
     private static final Duration DISSOLVENZA = Duration.millis(250);
+
+    /** @brief Attesa del mouse fermo su un'icona (i) prima di mostrarne il suggerimento. */
+    private static final Duration RITARDO_SUGGERIMENTO = Duration.millis(250);
+
+    /** @brief Chiave, tra le proprietà di una finestra, che segna che la finestra segue già la scala dello schermo. */
+    private static final String SEGUE_SCALA = "isitfree.segueScala";
 
     // ------------------------------------------------------------- stato
 
@@ -532,6 +562,54 @@ public final class Dialoghi {
         radicePrincipale = radice;
         FINESTRE.remove(finestra);
         FINESTRE.addLast(finestra);
+        seguiScalaSchermo(finestra);
+    }
+
+    /**
+     * @brief Ricalcola l'impaginazione di una finestra quando passa su uno schermo con un'altra scala.
+     *
+     * JavaFX arrotonda posizioni e misure ai pixel dello schermo e conserva le
+     * misure già calcolate. Se la finestra passa da uno schermo al 100% a uno
+     * al 150% (o viceversa) restano gli arrotondamenti della scala precedente:
+     * un testo che ci stava per una frazione di pixel viene troncato ("No…")
+     * e le icone si spostano di un pixel. Al cambio di scala ogni nodo della
+     * scena ricalcola quindi le proprie misure.
+     *
+     * Chiamarlo più volte sulla stessa finestra non ha altri effetti.
+     *
+     * @pre `finestra != null`
+     *
+     * @param[in,out] finestra Finestra da seguire.
+     */
+    static void seguiScalaSchermo(final Window finestra) {
+        if (finestra.getProperties().putIfAbsent(SEGUE_SCALA, Boolean.TRUE) != null) {
+            return;
+        }
+        finestra.renderScaleXProperty().addListener((o, prima, ora) -> ridisponi(finestra.getScene()));
+        finestra.renderScaleYProperty().addListener((o, prima, ora) -> ridisponi(finestra.getScene()));
+    }
+
+    /**
+     * @brief Chiede a tutti i nodi di una scena di ricalcolare misure e impaginazione.
+     *
+     * @param[in] scena Scena da ridisporre; può essere `null`.
+     */
+    private static void ridisponi(Scene scena) {
+        if (scena == null) {
+            return;
+        }
+        Deque<Node> daVisitare = new ArrayDeque<>();
+        daVisitare.push(scena.getRoot());
+        while (!daVisitare.isEmpty()) {
+            Node nodo = daVisitare.pop();
+            if (nodo instanceof Parent) {
+                Parent genitore = (Parent) nodo;
+                genitore.requestLayout();
+                for (Node figlio : genitore.getChildrenUnmodifiable()) {
+                    daVisitare.push(figlio);
+                }
+            }
+        }
     }
 
     /**
@@ -573,6 +651,7 @@ public final class Dialoghi {
         scena.setFill(Color.TRANSPARENT);
         scena.getStylesheets().add(foglioStile());
         finestra.setScene(scena);
+        seguiScalaSchermo(finestra);
 
         final Runnable annulla = allAnnullamento != null ? allAnnullamento : finestra::close;
         scena.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
@@ -711,6 +790,62 @@ public final class Dialoghi {
     }
 
     /**
+     * @brief Fa comparire il suggerimento delle icone (i) sia lasciandoci sopra il mouse sia con un clic.
+     *
+     * Il suggerimento standard di JavaFX (Tooltip) compare solo tenendo il
+     * mouse fermo sul nodo, e il clic lo chiude subito: chi fa clic sulla (i)
+     * non vede nulla. Per ogni icona con la classe `info` sotto la radice, il
+     * suggerimento scritto nel file FXML è tolto dal meccanismo standard e
+     * mostrato subito sotto l'icona, dopo una breve attesa del mouse oppure al
+     * clic; sparisce quando il mouse esce dall'icona.
+     *
+     * @pre `radice != null`
+     *
+     * @param[in] radice Nodo che contiene le icone (i), anche in pannelli nascosti.
+     */
+    static void attivaInfo(Node radice) {
+        for (Node nodo : radice.lookupAll("." + CLASSE_INFO)) {
+            if (nodo instanceof Control && ((Control) nodo).getTooltip() != null) {
+                collegaSuggerimento((Control) nodo);
+            }
+        }
+    }
+
+    /**
+     * @brief Mostra il suggerimento di un'icona (i) al passaggio del mouse e al clic.
+     *
+     * @param[in,out] icona Icona con il suggerimento, che le viene tolto per gestirlo qui.
+     */
+    private static void collegaSuggerimento(final Control icona) {
+        final Tooltip suggerimento = icona.getTooltip();
+        icona.setTooltip(null);
+        final PauseTransition attesa = new PauseTransition(RITARDO_SUGGERIMENTO);
+        attesa.setOnFinished(e -> mostraSuggerimento(icona, suggerimento));
+        icona.setOnMouseEntered(e -> attesa.playFromStart());
+        icona.setOnMouseClicked(e -> {
+            attesa.stop();
+            mostraSuggerimento(icona, suggerimento);
+        });
+        icona.setOnMouseExited(e -> {
+            attesa.stop();
+            suggerimento.hide();
+        });
+    }
+
+    /**
+     * @brief Mostra il suggerimento sotto l'icona, allineato al suo bordo sinistro.
+     *
+     * @param[in] icona Icona a cui appartiene il suggerimento.
+     * @param[in,out] suggerimento Suggerimento da mostrare.
+     */
+    private static void mostraSuggerimento(Control icona, Tooltip suggerimento) {
+        Bounds limiti = icona.localToScreen(icona.getBoundsInLocal());
+        if (limiti != null && !suggerimento.isShowing()) {
+            suggerimento.show(icona, limiti.getMinX(), limiti.getMaxY() + DISTANZA_SUGGERIMENTO);
+        }
+    }
+
+    /**
      * @brief Crea l'icona di una dotazione (16 px), come nelle tavole.
      *
      * @pre `dotazione != null`
@@ -835,7 +970,8 @@ public final class Dialoghi {
      * @brief Segna un campo di un modulo come errato, oppure lo riporta allo stato normale (IU2.2).
      *
      * Con un motivo, il bordo del campo diventa rosso e sotto il campo compare
-     * il motivo al posto del suggerimento; senza motivo tutto torna normale.
+     * il motivo al posto del suggerimento, preceduto dall'icona di errore
+     * allineata alla prima riga; senza motivo tutto torna normale.
      *
      * @param[in,out] campo Riquadro del campo (prende la classe `errore`).
      * @param[in,out] messaggio Etichetta sotto il campo che riporta il motivo.
@@ -849,13 +985,38 @@ public final class Dialoghi {
             campo.getStyleClass().add(CLASSE_ERRORE);
             messaggio.setText(conMaiuscola(motivo));
             if (messaggio.getGraphic() == null) {
-                messaggio.setGraphic(icona(ICONA_ERRORE, "icona-13", "tratto-rosso"));
+                StackPane icona = icona(ICONA_ERRORE, "icona-13", "tratto-rosso");
+                allineaAllaPrimaRiga(icona, messaggio);
+                messaggio.setGraphic(icona);
             }
         }
         mostra(messaggio, errore);
         if (aiuto != null) {
             mostra(aiuto, !errore);
         }
+    }
+
+    /**
+     * @brief Tiene l'icona di un'etichetta all'altezza della prima riga del testo, anche quando il testo va a capo.
+     *
+     * Un'etichetta (Label) centra l'icona sull'intero testo: con due righe
+     * l'icona resterebbe a metà tra le due. Lo spostamento verticale
+     * dell'icona segue l'altezza dell'etichetta e la riporta sulla prima riga;
+     * vi si aggiunge la correzione ottica SPOSTAMENTO_OTTICO_ICONA.
+     *
+     * @param[in,out] icona Icona dell'etichetta.
+     * @param[in] etichetta Etichetta con il testo, anche su più righe.
+     */
+    private static void allineaAllaPrimaRiga(Node icona, final Label etichetta) {
+        icona.translateYProperty().bind(Bindings.createDoubleBinding(() -> {
+            Text riga = new Text(PROVA_RIGA);
+            riga.setFont(etichetta.getFont());
+            double altezzaRiga = riga.getLayoutBounds().getHeight();
+            double altezzaTesto = etichetta.getHeight() - etichetta.snappedTopInset()
+                    - etichetta.snappedBottomInset();
+            long righe = Math.max(1, Math.round(altezzaTesto / altezzaRiga));
+            return SPOSTAMENTO_OTTICO_ICONA - (righe - 1) * altezzaRiga / 2;
+        }, etichetta.heightProperty(), etichetta.fontProperty()));
     }
 
     /**

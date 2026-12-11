@@ -3,7 +3,7 @@
  * @brief Definisce la classe CalendarioController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -19,6 +19,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
@@ -111,6 +112,8 @@ public class CalendarioController {
     private Runnable alCambioSelezione;
     /** @brief Azione da eseguire con un doppio clic su una prenotazione. */
     private Runnable alDoppioClic;
+    /** @brief `true` se un ridisegno è già stato rimandato a dopo l'impaginazione. */
+    private boolean ridisegnoInAttesa;
 
     /** @brief Radice della vista. */
     @FXML
@@ -143,7 +146,12 @@ public class CalendarioController {
     /**
      * @brief Prepara la legenda e ridisegna la griglia quando cambia la larghezza.
      *
+     * Conta solo la larghezza della parte visibile: l'altezza della griglia
+     * dipende dalle ore mostrate, non dalla finestra.
+     *
      * È chiamato da JavaFX dopo il caricamento del file FXML.
+     *
+     * @see #richiediRidisegno()
      */
     @FXML
     private void initialize() {
@@ -154,8 +162,11 @@ public class CalendarioController {
             voce.getStyleClass().add("voce-legenda");
             legenda.getChildren().add(voce);
         }
-        scorrimento.viewportBoundsProperty().addListener((o, prima, ora) -> ridisegna());
-        scorrimento.widthProperty().addListener((o, prima, ora) -> ridisegna());
+        scorrimento.viewportBoundsProperty().addListener((o, prima, ora) -> {
+            if (prima == null || prima.getWidth() != ora.getWidth()) {
+                richiediRidisegno();
+            }
+        });
     }
 
     /**
@@ -290,6 +301,27 @@ public class CalendarioController {
     }
 
     // ------------------------------------------------------------ parti private
+
+    /**
+     * @brief Ridisegna il calendario appena finita l'impaginazione in corso.
+     *
+     * La larghezza dello scorrimento cambia mentre JavaFX impagina la
+     * finestra, e JavaFX applica gli stili prima di impaginare: i nodi creati
+     * in quel momento verrebbero mostrati senza stile, cioè linee nere e
+     * testi invisibili, e durante il ridimensionamento della finestra si
+     * vedrebbe solo una griglia vuota. Il ridisegno è quindi rimandato a dopo
+     * l'impaginazione; più richieste ravvicinate ne producono uno solo.
+     */
+    private void richiediRidisegno() {
+        if (ridisegnoInAttesa) {
+            return;
+        }
+        ridisegnoInAttesa = true;
+        Platform.runLater(() -> {
+            ridisegnoInAttesa = false;
+            ridisegna();
+        });
+    }
 
     /**
      * @brief Chiede al gestore le prenotazioni della settimana e ridisegna il calendario.

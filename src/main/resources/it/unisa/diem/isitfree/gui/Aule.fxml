@@ -2,8 +2,9 @@
 
 <!--
   Aule.fxml - sezione Aule: ricerca, elenco e comandi (UC1-UC4, IU1.2, IU1.3, IU1.6).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
-  Riproduce la tavola approvata A.1 "Elenco aule".
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
+  Riproduce la tavola approvata A.1 "Elenco aule"; il pulsante "Aggiungi aula" della banda
+  è il comando principale della sezione (la barra superiore non lo ripete).
 -->
 
 <?import javafx.scene.control.Button?>
@@ -39,18 +40,6 @@
                     <HBox fx:id="campoNome" styleClass="campo-ricerca">
                         <HBox styleClass="etichetta-campo-ricerca" minWidth="-Infinity">
                             <Label text="Nome"/>
-                            <Label styleClass="info">
-                                <graphic>
-                                    <StackPane styleClass="icona-13">
-                                        <SVGPath styleClass="tratto, tratto-spesso, tratto-grigio"
-                                                 content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.5h.01"/>
-                                    </StackPane>
-                                </graphic>
-                                <tooltip>
-                                    <Tooltip text="Ricerca parziale: trova le aule il cui nome contiene il testo inserito. Maiuscole e minuscole sono indifferenti."
-                                             wrapText="true" maxWidth="320"/>
-                                </tooltip>
-                            </Label>
                         </HBox>
                         <TextField fx:id="nome" promptText="es. Laboratorio" HBox.hgrow="ALWAYS"/>
                     </HBox>
@@ -115,10 +104,10 @@
                 <Region HBox.hgrow="ALWAYS" minWidth="0"/>
 
                 <Button fx:id="aggiungiBanda" minWidth="-Infinity" text="Aggiungi aula" onAction="#onAggiungi" mnemonicParsing="false"
-                        styleClass="bottone, bottone-banda">
+                        styleClass="bottone, bottone-primario, bottone-banda">
                     <graphic>
                         <StackPane styleClass="icona-14">
-                            <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M12 5v14M5 12h14"/>
+                            <SVGPath styleClass="tratto, tratto-bianco, tratto-spesso" content="M12 5v14M5 12h14"/>
                         </StackPane>
                     </graphic>
                 </Button>

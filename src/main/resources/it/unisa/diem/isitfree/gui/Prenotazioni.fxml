@@ -3,9 +3,10 @@
 <!--
   Prenotazioni.fxml - sezione Prenotazioni: filtri, tabella o calendario e comandi
   (UC10-UC13, UC15, IU1.2, IU1.7, IU1.8, IU3.4).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
   Stesso linguaggio visivo delle tavole A.1 e D.1. La vista calendario (Calendario.fxml)
-  è caricata da PrenotazioniController e posta nel contenitore "viste".
+  è caricata da PrenotazioniController e posta nel contenitore "viste". Il pulsante
+  "Aggiungi prenotazione" della banda è il comando principale della sezione.
 -->
 
 <?import javafx.scene.control.Button?>
@@ -87,18 +88,6 @@
             <HBox fx:id="campoDenominazione" styleClass="campo-ricerca" minWidth="200">
                 <HBox styleClass="etichetta-campo-ricerca" minWidth="-Infinity">
                     <Label text="Denominazione"/>
-                    <Label styleClass="info">
-                        <graphic>
-                            <StackPane styleClass="icona-13">
-                                <SVGPath styleClass="tratto, tratto-spesso, tratto-grigio"
-                                         content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.5h.01"/>
-                            </StackPane>
-                        </graphic>
-                        <tooltip>
-                            <Tooltip text="Ricerca parziale: trova le prenotazioni la cui denominazione contiene il testo inserito. Maiuscole e minuscole sono indifferenti."
-                                     wrapText="true" maxWidth="320"/>
-                        </tooltip>
-                    </Label>
                 </HBox>
                 <TextField fx:id="denominazione" promptText="es. Analisi" HBox.hgrow="ALWAYS"/>
             </HBox>
@@ -106,10 +95,10 @@
             <Region HBox.hgrow="ALWAYS" minWidth="0"/>
 
             <Button fx:id="aggiungiBanda" text="Aggiungi prenotazione" onAction="#onAggiungi" mnemonicParsing="false"
-                    styleClass="bottone, bottone-banda" minWidth="-Infinity">
+                    styleClass="bottone, bottone-primario, bottone-banda" minWidth="-Infinity">
                 <graphic>
                     <StackPane styleClass="icona-14">
-                        <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M12 5v14M5 12h14"/>
+                        <SVGPath styleClass="tratto, tratto-bianco, tratto-spesso" content="M12 5v14M5 12h14"/>
                     </StackPane>
                 </graphic>
             </Button>

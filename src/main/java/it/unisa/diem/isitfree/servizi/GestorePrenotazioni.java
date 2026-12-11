@@ -2,8 +2,8 @@
  * @file GestorePrenotazioni.java
  * @brief Definisce la classe GestorePrenotazioni.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 11 dicembre 2026
+ * @version 1.1
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -15,6 +15,7 @@ import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.dominio.Intervallo;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
+import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.Settimana;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
@@ -23,7 +24,16 @@ import it.unisa.diem.isitfree.persistenza.DepositoPrenotazioni;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
 
 /**
  * @brief Realizza i casi d'uso sulle prenotazioni (BF3 e BF4: UC9-UC13, UC15).
@@ -43,6 +53,12 @@ import java.util.List;
  * Un invio non riuscito non è un'eccezione: l'operazione resta valida e
  * l'esito restituito elenca gli indirizzi non raggiunti (FI6.12, FI6.13).
  *
+ * Gli errori sui dati sono segnalati tutti insieme, in una sola
+ * DatiNonValidiException: campi obbligatori mancanti, intervallo già iniziato
+ * (FI3.13; campo `data` se la data è precedente a oggi, altrimenti
+ * `oraInizio`) e, per una serie, data di termine mancante o precedente alla
+ * data della prenotazione (campo `dataTermine`).
+ *
  * Il gestore decide la sequenza dei passi ma delega le regole: il conflitto a
  * Prenotazione e Archivio, le date delle occorrenze a
  * it.unisa.diem.isitfree.dominio.Serie, i filtri a FiltroPrenotazioni e
@@ -54,12 +70,35 @@ import java.util.List;
  * @see ServizioNotifiche
  * @see ConflittoException
  * @see OperazioneNonConsentitaException
- * 
+ *
  * @invariant I riferimenti ad archivio, deposito, servizio di notifiche e
  *            orologio sono inizializzati alla costruzione e non vengono
  *            sostituiti durante la vita dell'oggetto.
  */
 public class GestorePrenotazioni {
+
+    /** @brief Nome del campo data nelle segnalazioni di errore. */
+    private static final String CAMPO_DATA = "data";
+
+    /** @brief Nome del campo ora di inizio nelle segnalazioni di errore. */
+    private static final String CAMPO_ORA_INIZIO = "oraInizio";
+
+    /** @brief Nome del campo data di termine nelle segnalazioni di errore. */
+    private static final String CAMPO_DATA_TERMINE = "dataTermine";
+
+    /** @brief Motivo di errore per una data precedente a oggi (FI3.13). */
+    private static final String MOTIVO_DATA_TRASCORSA = "la data è già trascorsa";
+
+    /** @brief Motivo di errore per un'ora di inizio già trascorsa nella data odierna (FI3.13). */
+    private static final String MOTIVO_ORA_TRASCORSA = "l'ora di inizio è già trascorsa";
+
+    /** @brief Motivo di errore per una data di termine precedente alla data iniziale (FI3.9). */
+    private static final String MOTIVO_TERMINE_PRECEDENTE =
+            "deve essere uguale o successiva alla data della prenotazione";
+
+    /** @brief Messaggio per la modifica di una prenotazione già iniziata (FI4.11). */
+    private static final String MESSAGGIO_GIA_INIZIATA =
+            "La prenotazione è già iniziata o trascorsa: si può solo cancellare.";
 
     /**
      * @brief Archivio condiviso in memoria, contenente le prenotazioni e le
@@ -89,7 +128,7 @@ public class GestorePrenotazioni {
      * @brief Crea il gestore.
      *
      * @pre I quattro parametri non sono `null`.
-     * @post Il gestore conserva i riferimenti agli oggetti ricevuti. 
+     * @post Il gestore conserva i riferimenti agli oggetti ricevuti.
      *
      * @param[in] archivio Archivio in memoria, condiviso con gli altri gestori.
      * @param[in] deposito Deposito in cui salvare le prenotazioni.
@@ -99,7 +138,10 @@ public class GestorePrenotazioni {
      */
     public GestorePrenotazioni(Archivio archivio, DepositoPrenotazioni deposito,
             ServizioNotifiche notifiche, Clock orologio) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.archivio = archivio;
+        this.deposito = deposito;
+        this.notifiche = notifiche;
+        this.orologio = orologio;
     }
 
     // ---------------------------------------------------------- consultazione
@@ -122,7 +164,13 @@ public class GestorePrenotazioni {
      * @see Archivio#getPrenotazioni()
      */
     public List<Prenotazione> elenco(FiltroPrenotazioni filtro) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Prenotazione> risultato = new ArrayList<>();
+        for (Prenotazione p : archivio.getPrenotazioni()) {
+            if (filtro.soddisfa(p)) {
+                risultato.add(p);
+            }
+        }
+        return Collections.unmodifiableList(risultato);
     }
 
     /**
@@ -143,7 +191,13 @@ public class GestorePrenotazioni {
      * @see Settimana#contiene(LocalDate)
      */
     public List<Prenotazione> elencoSettimana(Settimana settimana, FiltroPrenotazioni filtro) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Prenotazione> risultato = new ArrayList<>();
+        for (Prenotazione p : elenco(filtro)) {
+            if (settimana.contiene(p.getIntervallo().getData())) {
+                risultato.add(p);
+            }
+        }
+        return Collections.unmodifiableList(risultato);
     }
 
     /**
@@ -151,8 +205,8 @@ public class GestorePrenotazioni {
      *
      * Lavora sull'archivio in memoria, senza accedere al database.
      *
-     * @pre `intervallo != null'
-     * @pre 'criteri != null`
+     * @pre `intervallo != null`
+     * @pre `criteri != null`
      * @post L'archivio non è modificato.
      *
      * @param[in] intervallo Data e fascia oraria richieste (FI3.1).
@@ -168,7 +222,16 @@ public class GestorePrenotazioni {
      */
     public List<Aula> cercaAuleLibere(Intervallo intervallo, CriteriAule criteri)
             throws DatiNonValidiException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        verificaNonIniziato(intervallo, errori);
+        segnala(errori);
+        List<Aula> libere = new ArrayList<>();
+        for (Aula aula : archivio.auleLibere(intervallo)) {
+            if (criteri.soddisfa(aula)) {
+                libere.add(aula);
+            }
+        }
+        return Collections.unmodifiableList(libere);
     }
 
     // ------------------------------------------------------------ inserimento
@@ -201,7 +264,11 @@ public class GestorePrenotazioni {
     public EsitoInvio inserisci(Aula aula, Docente docente, TipoAttivita tipo,
             String denominazione, Intervallo intervallo)
             throws DatiNonValidiException, ConflittoException, PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        Prenotazione nuova = candidata(UUID.randomUUID(), aula, docente, tipo, denominazione,
+                intervallo, null, errori);
+        segnala(errori);
+        return registra(Collections.singletonList(nuova));
     }
 
     /**
@@ -232,6 +299,7 @@ public class GestorePrenotazioni {
      *         la data di termine (FI3.16), se la data di termine precede la
      *         data iniziale (FI3.9; campo riportato: `dataTermine`) oppure se
      *         la prima occorrenza inizia prima del momento attuale (FI3.13).
+     *         Tutti gli errori sono riportati nella stessa eccezione.
      * @throws ConflittoException se almeno un'occorrenza è in conflitto;
      *         l'eccezione elenca le prenotazioni esistenti in conflitto con
      *         una qualsiasi delle occorrenze (FI3.18).
@@ -244,7 +312,17 @@ public class GestorePrenotazioni {
     public EsitoInvio inserisciSerie(Aula aula, Docente docente, TipoAttivita tipo,
             String denominazione, Intervallo intervallo, LocalDate dataTermine)
             throws DatiNonValidiException, ConflittoException, PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        Map<String, String> errori = new LinkedHashMap<>();
+        // la prima occorrenza è controllata come una prenotazione singola
+        candidata(UUID.randomUUID(), aula, docente, tipo, denominazione, intervallo, null, errori);
+        Serie serie = nuovaSerie(intervallo, dataTermine, errori);
+        segnala(errori);
+        List<Prenotazione> occorrenze = new ArrayList<>();
+        for (LocalDate data : serie.dateOccorrenze(intervallo.getData())) {
+            occorrenze.add(new Prenotazione(aula, docente, tipo, denominazione,
+                    intervallo.conData(data), serie));
+        }
+        return registra(occorrenze);
     }
 
     // --------------------------------------------------------------- modifica
@@ -260,12 +338,13 @@ public class GestorePrenotazioni {
      *
      * @param[in] prenotazione Prenotazione da esaminare.
      * @return `false` se la prenotazione è già iniziata o passata rispetto al
-     *         momento attuale, `true` altrimenti.
+     *         momento attuale, `true` altrimenti (anche se inizia proprio
+     *         adesso).
      * @see #modifica
      * @see Prenotazione#iniziataPrimaDi(LocalDateTime)
      */
     public boolean modificabile(Prenotazione prenotazione) {
-        throw new UnsupportedOperationException("Da implementare");
+        return !prenotazione.iniziataPrimaDi(LocalDateTime.now(orologio));
     }
 
     /**
@@ -311,7 +390,21 @@ public class GestorePrenotazioni {
             TipoAttivita tipo, String denominazione, Intervallo intervallo)
             throws OperazioneNonConsentitaException, DatiNonValidiException, ConflittoException,
             PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        if (!modificabile(prenotazione)) {
+            throw new OperazioneNonConsentitaException(MESSAGGIO_GIA_INIZIATA);
+        }
+        Map<String, String> errori = new LinkedHashMap<>();
+        Prenotazione candidata = candidata(prenotazione.getId(), aula, docente, tipo,
+                denominazione, intervallo, prenotazione.getSerie().orElse(null), errori);
+        segnala(errori);
+        List<Prenotazione> conflitti = archivio.conflittiCon(candidata);
+        if (!conflitti.isEmpty()) {
+            throw new ConflittoException(conflitti);
+        }
+        Docente precedente = prenotazione.getDocente();
+        deposito.aggiorna(candidata);
+        prenotazione.aggiornaDa(candidata);
+        return notifiche.notificaModifica(prenotazione, precedente);
     }
 
     // ---------------------------------------------------------- cancellazione
@@ -322,7 +415,7 @@ public class GestorePrenotazioni {
      * La prenotazione può essere singola, un'occorrenza di una serie oppure
      * già passata (FI4.5). Le altre occorrenze della serie non sono toccate.
      *
-     * @pre `prenotazione != null` 
+     * @pre `prenotazione != null`
      * @pre Prenotazione presente nell'archivio.
      * @post Se il metodo termina normalmente, la prenotazione non è più né
      *       nell'archivio né nel deposito; al docente è stata inviata, o si è
@@ -338,18 +431,19 @@ public class GestorePrenotazioni {
      * @see ServizioNotifiche#notificaCancellazione(List<Prenotazione>)
      */
     public EsitoInvio elimina(Prenotazione prenotazione) throws PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        return rimuovi(Collections.singletonList(prenotazione));
     }
 
     /**
      * @brief Cancella un'occorrenza di una serie e tutte le successive (UC12).
      *
      * Sono cancellate le prenotazioni della stessa serie con data uguale o
-     * successiva a quella della prenotazione indicata; le occorrenze con data
-     * precedente restano (FI4.6). Se la prenotazione non fa parte di una
-     * serie, il metodo si comporta come elimina().
+     * successiva a quella della prenotazione indicata, comprese quelle
+     * modificate dopo l'inserimento; le occorrenze con data precedente
+     * restano (FI4.6). Se la prenotazione non fa parte di una serie, il
+     * metodo si comporta come elimina().
      *
-     * @pre `prenotazione != null` 
+     * @pre `prenotazione != null`
      * @pre Prenotazione presente nell'archivio.
      * @post Se il metodo termina normalmente, nessuna delle occorrenze
      *       selezionate è più nell'archivio o nel deposito; ogni docente
@@ -369,10 +463,112 @@ public class GestorePrenotazioni {
      */
     public EsitoInvio eliminaConSuccessive(Prenotazione prenotazione)
             throws PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        Optional<Serie> serie = prenotazione.getSerie();
+        if (!serie.isPresent()) {
+            return elimina(prenotazione);
+        }
+        LocalDate dataIniziale = prenotazione.getIntervallo().getData();
+        List<Prenotazione> daEliminare = new ArrayList<>();
+        for (Prenotazione p : archivio.getPrenotazioni()) {
+            if (serie.equals(p.getSerie())
+                    && !p.getIntervallo().getData().isBefore(dataIniziale)) {
+                daEliminare.add(p);
+            }
+        }
+        return rimuovi(daEliminare);
     }
 
     // ------------------------------------------------------------ parti comuni
+
+    /**
+     * @brief Costruisce una prenotazione candidata e raccoglie gli errori sui dati.
+     *
+     * Raccoglie in `errori` i campi segnalati dal costruttore di Prenotazione
+     * e, se l'intervallo è già iniziato, il campo `data` oppure `oraInizio`
+     * (FI3.13).
+     *
+     * @param[in] id Identificativo della candidata: nuovo per un inserimento,
+     *               quello dell'originale per una modifica.
+     * @param[in] aula Aula prenotata.
+     * @param[in] docente Docente responsabile.
+     * @param[in] tipo Tipo di attività.
+     * @param[in] denominazione Denominazione dell'attività.
+     * @param[in] intervallo Data e fascia oraria, non `null`.
+     * @param[in] serie Serie di appartenenza, oppure `null`.
+     * @param[in,out] errori Campi errati raccolti finora; riceve quelli nuovi.
+     * @return La candidata, oppure `null` se il costruttore ha rifiutato i dati.
+     */
+    private Prenotazione candidata(UUID id, Aula aula, Docente docente, TipoAttivita tipo,
+            String denominazione, Intervallo intervallo, Serie serie,
+            Map<String, String> errori) {
+        Prenotazione candidata = null;
+        try {
+            candidata = new Prenotazione(id, aula, docente, tipo, denominazione, intervallo, serie);
+        } catch (DatiNonValidiException e) {
+            errori.putAll(e.getErrori());
+        }
+        verificaNonIniziato(intervallo, errori);
+        return candidata;
+    }
+
+    /**
+     * @brief Crea la serie di una prenotazione ricorrente e raccoglie gli errori sulla data di termine.
+     *
+     * @param[in] intervallo Intervallo della prima occorrenza, non `null`.
+     * @param[in] dataTermine Data di termine indicata dall'Operatore; può essere `null`.
+     * @param[in,out] errori Campi errati raccolti finora; riceve il campo
+     *                       `dataTermine` se la data manca (FI3.16) o precede
+     *                       la data iniziale (FI3.9).
+     * @return La serie, oppure `null` se la data di termine manca.
+     * @see Serie#Serie(LocalDate)
+     */
+    private Serie nuovaSerie(Intervallo intervallo, LocalDate dataTermine,
+            Map<String, String> errori) {
+        try {
+            Serie serie = new Serie(dataTermine);
+            if (dataTermine.isBefore(intervallo.getData())) {
+                errori.put(CAMPO_DATA_TERMINE, MOTIVO_TERMINE_PRECEDENTE);
+            }
+            return serie;
+        } catch (DatiNonValidiException e) {
+            errori.putAll(e.getErrori());
+            return null;
+        }
+    }
+
+    /**
+     * @brief Controlla che un intervallo non sia già iniziato (FI3.13).
+     *
+     * Un intervallo che inizia esattamente adesso non è ancora iniziato.
+     *
+     * @param[in] intervallo Intervallo da controllare, non `null`.
+     * @param[in,out] errori Riceve il campo `data` se la data è precedente a
+     *                       oggi, il campo `oraInizio` se la data è oggi e
+     *                       l'ora di inizio è già passata.
+     * @see Intervallo#iniziaPrimaDi(LocalDateTime)
+     */
+    private void verificaNonIniziato(Intervallo intervallo, Map<String, String> errori) {
+        LocalDateTime adesso = LocalDateTime.now(orologio);
+        if (intervallo.iniziaPrimaDi(adesso)) {
+            if (intervallo.getData().isBefore(adesso.toLocalDate())) {
+                errori.put(CAMPO_DATA, MOTIVO_DATA_TRASCORSA);
+            } else {
+                errori.put(CAMPO_ORA_INIZIO, MOTIVO_ORA_TRASCORSA);
+            }
+        }
+    }
+
+    /**
+     * @brief Solleva l'eccezione con tutti gli errori raccolti, se ce ne sono.
+     *
+     * @param[in] errori Campi errati con il relativo motivo.
+     * @throws DatiNonValidiException se `errori` non è vuota.
+     */
+    private static void segnala(Map<String, String> errori) throws DatiNonValidiException {
+        if (!errori.isEmpty()) {
+            throw new DatiNonValidiException(errori);
+        }
+    }
 
     /**
      * @brief Registra una o più nuove prenotazioni: parte comune a inserisci() e inserisciSerie().
@@ -381,8 +577,7 @@ public class GestorePrenotazioni {
      * qualcosa; se non ce ne sono salva nel deposito, aggiorna l'archivio e
      * chiede l'invio di una sola e-mail di conferma.
      *
-     * @pre `nuove != null`.
-     * @pre 'List<Prenotazione> nuove != null'.
+     * @pre `nuove != null` e la lista non è vuota.
      * @pre Le prenotazioni hanno tutte lo stesso docente.
      * @post Tutte le prenotazioni sono registrate e salvate, oppure nessuna.
      *
@@ -390,14 +585,24 @@ public class GestorePrenotazioni {
      *                  singola, tutte le occorrenze per una serie.
      * @return L'esito dell'invio dell'e-mail di conferma.
      * @throws ConflittoException se almeno una prenotazione è in conflitto
-     *         con quelle dell'archivio.
+     *         con quelle dell'archivio; l'eccezione riporta tutti i
+     *         conflitti, senza ripetizioni, ordinati per data e ora di inizio.
      * @throws PersistenzaException se il salvataggio non riesce.
      * @see Archivio#aggiungiPrenotazioni(List<Prenotazione>)
      * @see DepositoPrenotazioni#inserisci(List<Prenotazione>)
      */
     private EsitoInvio registra(List<Prenotazione> nuove)
             throws ConflittoException, PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        Set<Prenotazione> conflitti = new TreeSet<>();
+        for (Prenotazione nuova : nuove) {
+            conflitti.addAll(archivio.conflittiCon(nuova));
+        }
+        if (!conflitti.isEmpty()) {
+            throw new ConflittoException(new ArrayList<>(conflitti));
+        }
+        deposito.inserisci(nuove);
+        archivio.aggiungiPrenotazioni(nuove);
+        return notifiche.notificaInserimento(nuove);
     }
 
     /**
@@ -406,8 +611,7 @@ public class GestorePrenotazioni {
      * Elimina dal deposito in un'unica transazione, aggiorna l'archivio e
      * chiede l'invio delle e-mail di cancellazione.
      *
-     * @pre `daEliminare != null`.
-     * @pre 'List<Prenotazione> daEliminare != null'
+     * @pre `daEliminare != null` e la lista non è vuota.
      * @pre Tutte le prenotazioni sono presenti nell'archivio.
      * @post Tutte le prenotazioni sono cancellate, oppure nessuna.
      *
@@ -418,6 +622,8 @@ public class GestorePrenotazioni {
      * @see DepositoPrenotazioni#elimina(List<Prenotazione>)
      */
     private EsitoInvio rimuovi(List<Prenotazione> daEliminare) throws PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        deposito.elimina(daEliminare);
+        archivio.rimuoviPrenotazioni(daEliminare);
+        return notifiche.notificaCancellazione(daEliminare);
     }
 }

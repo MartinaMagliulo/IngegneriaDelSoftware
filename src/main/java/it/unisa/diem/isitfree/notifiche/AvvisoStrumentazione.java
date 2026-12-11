@@ -2,8 +2,8 @@
  * @file AvvisoStrumentazione.java
  * @brief Definisce la classe AvvisoStrumentazione.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 10 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -11,6 +11,11 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -23,7 +28,9 @@ import java.util.Set;
  * all'Operatore (IU4.3) sia per inviare le e-mail (FI6.9): chi invia non deve
  * consultare l'archivio.
  *
- * È un oggetto immutabile.
+ * È un oggetto immutabile: le collezioni ricevute sono copiate e quelle
+ * restituite non sono modificabili. Le liste sono ordinate al momento della
+ * lettura, come quelle dell'archivio.
  *
  * @invariant L'aula non è `null`.
  * @invariant Le dotazioni rimosse sono almeno una.
@@ -34,6 +41,11 @@ import java.util.Set;
  * @see CompositoreMessaggi#perditaStrumentazione(AvvisoStrumentazione, Docente)
  */
 public class AvvisoStrumentazione {
+
+    /** @brief Messaggio dell'eccezione per dati dell'avviso mancanti o incoerenti. */
+    private static final String MESSAGGIO_AVVISO_NON_VALIDO =
+            "L'avviso richiede l'aula, almeno una dotazione rimossa e almeno una "
+            + "prenotazione futura in quell'aula";
 
     private final Aula aula;
     private final Set<Dotazione> dotazioniRimosse;
@@ -57,7 +69,32 @@ public class AvvisoStrumentazione {
      */
     public AvvisoStrumentazione(Aula aula, Set<Dotazione> dotazioniRimosse,
             List<Prenotazione> prenotazioniFuture) {
-        throw new UnsupportedOperationException("Da implementare");
+        if (aula == null || dotazioniRimosse == null || dotazioniRimosse.isEmpty()
+                || prenotazioniFuture == null || prenotazioniFuture.isEmpty()
+                || !tutteNellAula(prenotazioniFuture, aula)) {
+            throw new IllegalArgumentException(MESSAGGIO_AVVISO_NON_VALIDO);
+        }
+        Set<Dotazione> copia = EnumSet.noneOf(Dotazione.class);
+        copia.addAll(dotazioniRimosse);
+        this.aula = aula;
+        this.dotazioniRimosse = Collections.unmodifiableSet(copia);
+        this.prenotazioniFuture = new ArrayList<>(prenotazioniFuture);
+    }
+
+    /**
+     * @brief Verifica che tutte le prenotazioni siano presenti e riferiscano l'aula indicata.
+     *
+     * @param[in] prenotazioni Prenotazioni da controllare.
+     * @param[in] aula Aula dell'avviso.
+     * @return `true` se nessuna prenotazione è `null` e tutte sono nell'aula.
+     */
+    private static boolean tutteNellAula(List<Prenotazione> prenotazioni, Aula aula) {
+        for (Prenotazione p : prenotazioni) {
+            if (p == null || !aula.equals(p.getAula())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -66,7 +103,7 @@ public class AvvisoStrumentazione {
      * @see Aula
      */
     public Aula getAula() {
-        throw new UnsupportedOperationException("Da implementare");
+        return aula;
     }
 
     /**
@@ -75,7 +112,7 @@ public class AvvisoStrumentazione {
      * @see Dotazione
      */
     public Set<Dotazione> getDotazioniRimosse() {
-        throw new UnsupportedOperationException("Da implementare");
+        return dotazioniRimosse;
     }
 
     /**
@@ -86,7 +123,13 @@ public class AvvisoStrumentazione {
      * @see #prenotazioniDi(Docente)
      */
     public List<Docente> getDocenti() {
-        throw new UnsupportedOperationException("Da implementare");
+        Set<Docente> distinti = new LinkedHashSet<>();
+        for (Prenotazione p : prenotazioniFuture) {
+            distinti.add(p.getDocente());
+        }
+        List<Docente> docenti = new ArrayList<>(distinti);
+        docenti.sort(Comparator.<Docente>naturalOrder());
+        return Collections.unmodifiableList(docenti);
     }
 
     /**
@@ -101,6 +144,13 @@ public class AvvisoStrumentazione {
      * @see #getDocenti()
      */
     public List<Prenotazione> prenotazioniDi(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Prenotazione> risultato = new ArrayList<>();
+        for (Prenotazione p : prenotazioniFuture) {
+            if (p.getDocente().equals(docente)) {
+                risultato.add(p);
+            }
+        }
+        risultato.sort(Comparator.<Prenotazione>naturalOrder());
+        return Collections.unmodifiableList(risultato);
     }
 }

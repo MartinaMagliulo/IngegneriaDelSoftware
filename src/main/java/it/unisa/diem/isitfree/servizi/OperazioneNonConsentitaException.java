@@ -2,8 +2,8 @@
  * @file OperazioneNonConsentitaException.java
  * @brief Definisce l'eccezione OperazioneNonConsentitaException.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 11 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.servizi;
 
@@ -36,9 +36,10 @@ public class OperazioneNonConsentitaException extends Exception {
     /**
      * @brief Crea l'eccezione associandole il motivo del rifiuto.
      *
-     * Il messaggio viene passato alla classe base {@link Exception} e può
-     * essere recuperato tramite {@link #getMessage()}.
-     * 
+     * Il messaggio viene passato alla classe base `Exception` e può
+     * essere recuperato con `getMessage()`: l'interfaccia grafica lo mostra
+     * all'Operatore così com'è.
+     *
      * @param[in] messaggio Messaggio che descrive il motivo per cui l'operazione
      *                      richiesta non è consentita. Può essere `null`,
      *                      come previsto dal costruttore della classe base.

@@ -2,8 +2,8 @@
  * @file GestoreDocenti.java
  * @brief Definisce la classe GestoreDocenti.
  * @author Daniele Iannone
- * @date 6 dicembre 2026
- * @version 1.0
+ * @date 11 dicembre 2026
+ * @version 1.1
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -13,6 +13,8 @@ import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.persistenza.DepositoDocenti;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -30,11 +32,25 @@ import java.util.List;
  * @see DepositoDocenti
  * @see GestoreAule
  * @see GestorePrenotazioni
- * 
+ *
  * @invariant I riferimenti ad archivio e deposito sono inizializzati alla
  *            costruzione e non vengono sostituiti durante la vita dell'oggetto.
  */
 public class GestoreDocenti {
+
+    /** @brief Nome del campo e-mail nelle segnalazioni di errore. */
+    private static final String CAMPO_EMAIL = "email";
+
+    /** @brief Motivo di errore per un'e-mail già usata da un altro docente (FI2.2). */
+    private static final String MOTIVO_EMAIL_DUPLICATA = "e-mail già presente";
+
+    /** @brief Messaggio di eliminazione bloccata da una sola prenotazione: cognome e nome. */
+    private static final String MESSAGGIO_UNA_PRENOTAZIONE =
+            "Il docente %s %s ha 1 prenotazione associata e non può essere eliminato.";
+
+    /** @brief Messaggio di eliminazione bloccata da più prenotazioni: cognome, nome e numero. */
+    private static final String MESSAGGIO_PIU_PRENOTAZIONI =
+            "Il docente %s %s ha %s prenotazioni associate e non può essere eliminato.";
 
     /**
      * @brief Archivio condiviso in memoria, contenente i docenti e le altre
@@ -51,8 +67,8 @@ public class GestoreDocenti {
     /**
      * @brief Crea il gestore.
      *
-     * @pre `archivio != null'
-     * @pre 'deposito != null`
+     * @pre `archivio != null`
+     * @pre `deposito != null`
      * @post Il gestore conserva i riferimenti agli oggetti ricevuti.
      *
      * @param[in] archivio Archivio in memoria, condiviso con gli altri gestori.
@@ -60,7 +76,8 @@ public class GestoreDocenti {
      * @see CaricatoreArchivio#carica()
      */
     public GestoreDocenti(Archivio archivio, DepositoDocenti deposito) {
-        throw new UnsupportedOperationException("Da implementare");
+        this.archivio = archivio;
+        this.deposito = deposito;
     }
 
     /**
@@ -80,7 +97,13 @@ public class GestoreDocenti {
      * @see Archivio#getDocenti()
      */
     public List<Docente> cerca(CriteriDocenti criteri) {
-        throw new UnsupportedOperationException("Da implementare");
+        List<Docente> trovati = new ArrayList<>();
+        for (Docente docente : archivio.getDocenti()) {
+            if (criteri.soddisfa(docente)) {
+                trovati.add(docente);
+            }
+        }
+        return Collections.unmodifiableList(trovati);
     }
 
     /**
@@ -105,7 +128,13 @@ public class GestoreDocenti {
      */
     public Docente inserisci(String email, String nome, String cognome)
             throws DatiNonValidiException, PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        Docente nuovo = new Docente(email, nome, cognome);
+        if (archivio.trovaDocente(nuovo.getEmail()).isPresent()) {
+            throw new DatiNonValidiException(CAMPO_EMAIL, MOTIVO_EMAIL_DUPLICATA);
+        }
+        deposito.inserisci(nuovo);
+        archivio.aggiungiDocente(nuovo);
+        return nuovo;
     }
 
     /**
@@ -113,7 +142,7 @@ public class GestoreDocenti {
      *
      * L'indirizzo e-mail non è modificabile (FI2.4).
      *
-     * @pre `docente != null` 
+     * @pre `docente != null`
      * @pre Docente presente nell'archivio.
      * @post Se il metodo termina normalmente, `docente` è lo stesso oggetto
      *       di prima, contiene i nuovi dati e la modifica è salvata nel
@@ -131,7 +160,9 @@ public class GestoreDocenti {
      */
     public void modifica(Docente docente, String nome, String cognome)
             throws DatiNonValidiException, PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        Docente candidato = new Docente(docente.getEmail(), nome, cognome);
+        deposito.aggiorna(candidato);
+        docente.aggiornaDa(candidato);
     }
 
     /**
@@ -151,7 +182,7 @@ public class GestoreDocenti {
      * @see Archivio#prenotazioniDi(Docente)
      */
     public int contaPrenotazioni(Docente docente) {
-        throw new UnsupportedOperationException("Da implementare");
+        return archivio.prenotazioniDi(docente).size();
     }
 
     /**
@@ -160,7 +191,7 @@ public class GestoreDocenti {
      * Ripete il controllo sulle prenotazioni associate anche se
      * l'interfaccia grafica lo ha già fatto con contaPrenotazioni().
      *
-     * @pre `docente != null` 
+     * @pre `docente != null`
      * @pre Docente presente nell'archivio.
      * @post Se il metodo termina normalmente, il docente non è più né
      *       nell'archivio né nel deposito.
@@ -169,7 +200,8 @@ public class GestoreDocenti {
      *
      * @param[in] docente Docente da eliminare.
      * @throws OperazioneNonConsentitaException se il docente ha almeno una
-     *         prenotazione associata, passata o futura (FI2.6).
+     *         prenotazione associata, passata o futura (FI2.6); il messaggio
+     *         riporta cognome e nome del docente e il numero di prenotazioni.
      * @throws PersistenzaException se l'eliminazione non riesce (FI5.6, FI5.8).
      * @see #contaPrenotazioni(Docente)
      * @see Archivio#rimuoviDocente(Docente)
@@ -177,6 +209,16 @@ public class GestoreDocenti {
      */
     public void elimina(Docente docente)
             throws OperazioneNonConsentitaException, PersistenzaException {
-        throw new UnsupportedOperationException("Da implementare");
+        int associate = contaPrenotazioni(docente);
+        if (associate == 1) {
+            throw new OperazioneNonConsentitaException(String.format(MESSAGGIO_UNA_PRENOTAZIONE,
+                    docente.getCognome(), docente.getNome()));
+        }
+        if (associate > 1) {
+            throw new OperazioneNonConsentitaException(String.format(MESSAGGIO_PIU_PRENOTAZIONI,
+                    docente.getCognome(), docente.getNome(), Integer.toString(associate)));
+        }
+        deposito.elimina(docente);
+        archivio.rimuoviDocente(docente);
     }
 }

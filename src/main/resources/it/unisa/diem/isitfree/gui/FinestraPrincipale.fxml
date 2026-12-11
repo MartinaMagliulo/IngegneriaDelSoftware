@@ -2,9 +2,9 @@
 
 <!--
   FinestraPrincipale.fxml - finestra principale con le sezioni Aule, Docenti e Prenotazioni (IU1.1).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
-  Menu laterale di 240 px comprimibile a 64 px, barra superiore di 52 px con il pulsante
-  "Aggiungi ..." della sezione attiva, sezioni incluse con fx:include.
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
+  Menu laterale di 240 px comprimibile a 64 px, barra superiore di 52 px con il nome
+  della sezione attiva, sezioni incluse con fx:include.
 -->
 
 <?import javafx.scene.control.Button?>
@@ -32,7 +32,8 @@
                         <Circle layoutX="17.5" layoutY="16.5" radius="1.5" fill="#13254A"/>
                         <Circle layoutX="25.5" layoutY="2.5" radius="3.5" fill="#22C55E" stroke="#FAFAFA" strokeWidth="2"/>
                     </Pane>
-                    <VBox fx:id="testoLogo" spacing="0">
+                    <!-- CENTER_LEFT: l'HBox allunga il riquadro a tutta altezza, i testi vanno centrati sul logo -->
+                    <VBox fx:id="testoLogo" spacing="0" alignment="CENTER_LEFT">
                         <Label text="IsItFree?" styleClass="logo-titolo"/>
                         <Label text="Uni Room Booking" styleClass="logo-sottotitolo"/>
                     </VBox>
@@ -86,7 +87,7 @@
                             </StackPane>
                             <Circle fx:id="pallinoDatabase" layoutX="15" layoutY="14" radius="3.25" styleClass="pallino-verde"/>
                         </Pane>
-                        <VBox fx:id="testoDatabase">
+                        <VBox fx:id="testoDatabase" alignment="CENTER_LEFT">
                             <Label fx:id="titoloDatabase" text="Database collegato" styleClass="stato-database-titolo"/>
                             <Label text="PostgreSQL" styleClass="logo-sottotitolo"/>
                         </VBox>
@@ -106,16 +107,7 @@
                         </graphic>
                     </Button>
                     <Region styleClass="separatore-verticale"/>
-                    <Label text="Gestione" styleClass="percorso"/>
-                    <Region HBox.hgrow="ALWAYS"/>
-                    <Button fx:id="aggiungi" text="Aggiungi aula" onAction="#onAggiungi" mnemonicParsing="false"
-                            styleClass="bottone, bottone-primario, bottone-barra">
-                        <graphic>
-                            <StackPane styleClass="icona-16">
-                                <SVGPath styleClass="tratto, tratto-bianco, tratto-spesso" content="M12 5v14M5 12h14"/>
-                            </StackPane>
-                        </graphic>
-                    </Button>
+                    <Label fx:id="titoloSezione" styleClass="percorso"/>
                 </HBox>
 
                 <StackPane fx:id="contenitore" VBox.vgrow="ALWAYS">

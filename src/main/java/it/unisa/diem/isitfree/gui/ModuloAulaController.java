@@ -3,7 +3,7 @@
  * @brief Definisce la classe ModuloAulaController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -16,14 +16,18 @@ import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.util.Formati;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Button;
@@ -294,8 +298,10 @@ public class ModuloAulaController {
     /**
      * @brief Apre il modulo con i dati di un'aula esistente, per modificarla.
      *
-     * Il codice è mostrato ma non è modificabile (FI1.4, IU2.4). Il metodo
-     * ritorna quando l'Operatore ha chiuso il modulo.
+     * Il codice è mostrato ma non è modificabile (FI1.4, IU2.4). "Salva
+     * modifiche" resta disattivato finché i campi e la strumentazione sono
+     * quelli dell'aula. Il metodo ritorna quando l'Operatore ha chiuso il
+     * modulo.
      *
      * @pre `aula != null`
      *
@@ -327,6 +333,12 @@ public class ModuloAulaController {
         }
         conferma.setText(PULSANTE_MODIFICA);
         iconaConferma.setContent(Dialoghi.ICONA_SPUNTA);
+        List<ObservableValue<?>> valori = new ArrayList<>(Arrays.asList(nome.textProperty(),
+                edificio.textProperty(), piano.textProperty(), capienza.textProperty()));
+        for (CheckBox casella : caselle.values()) {
+            valori.add(casella.selectedProperty());
+        }
+        Dialoghi.confermaSoloConModifiche(conferma, valori.toArray(new ObservableValue<?>[0]));
         apri(nome);
     }
 
@@ -409,10 +421,11 @@ public class ModuloAulaController {
     // ------------------------------------------------------------ parti private
 
     /**
-     * @brief Svuota il modulo e toglie gli errori rimasti da un'apertura precedente.
+     * @brief Svuota il modulo, toglie gli errori rimasti da un'apertura precedente e riattiva la conferma.
      */
     private void prepara() {
         ultimaRegistrata = null;
+        Dialoghi.confermaSempre(conferma);
         codice.clear();
         nome.clear();
         edificio.clear();

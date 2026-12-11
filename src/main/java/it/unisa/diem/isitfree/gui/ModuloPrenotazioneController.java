@@ -3,7 +3,7 @@
  * @brief Definisce la classe ModuloPrenotazioneController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -376,8 +376,10 @@ public class ModuloPrenotazioneController {
      * @brief Apre il modulo con i dati di una prenotazione esistente, per modificarla.
      *
      * La ricorrenza non è modificabile: la modifica riguarda solo la
-     * prenotazione indicata (FI4.9). Il metodo ritorna quando l'Operatore ha
-     * chiuso il modulo.
+     * prenotazione indicata (FI4.9). "Salva modifiche" resta disattivato
+     * finché i campi sono quelli della prenotazione, così non si invia
+     * un'e-mail per una modifica che non cambia nulla. Il metodo ritorna
+     * quando l'Operatore ha chiuso il modulo.
      *
      * @pre `prenotazione != null` ed è modificabile secondo
      *      GestorePrenotazioni#modificabile(Prenotazione).
@@ -409,6 +411,9 @@ public class ModuloPrenotazioneController {
         Dialoghi.mostra(notaSerie, prenotazione.inSerie());
         conferma.setText(PULSANTE_MODIFICA);
         iconaConferma.setContent(Dialoghi.ICONA_SPUNTA);
+        Dialoghi.confermaSoloConModifiche(conferma, aula.valueProperty(), docente.valueProperty(),
+                tipo.valueProperty(), denominazione.textProperty(), data.getEditor().textProperty(),
+                oraInizio.textProperty(), oraFine.textProperty());
         apri(denominazione);
     }
 
@@ -520,10 +525,11 @@ public class ModuloPrenotazioneController {
     }
 
     /**
-     * @brief Svuota il modulo, rilegge aule e docenti e toglie gli errori rimasti.
+     * @brief Svuota il modulo, rilegge aule e docenti, toglie gli errori rimasti e riattiva la conferma.
      */
     private void prepara() {
         registrata = false;
+        Dialoghi.confermaSempre(conferma);
         if (gestoreAule != null && gestoreDocenti != null) {
             aula.getItems().setAll(gestoreAule.cerca(new CriteriAule()));
             docente.getItems().setAll(gestoreDocenti.cerca(new CriteriDocenti()));

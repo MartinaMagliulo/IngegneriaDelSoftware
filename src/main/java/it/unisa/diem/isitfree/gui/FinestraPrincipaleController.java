@@ -3,7 +3,7 @@
  * @brief Definisce la classe FinestraPrincipaleController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -13,6 +13,13 @@ import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
+import javafx.beans.binding.DoubleBinding;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -23,6 +30,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 /**
  * @brief Controller della finestra principale, con le sezioni Aule, Docenti e Prenotazioni (IU1.1).
@@ -32,8 +40,13 @@ import javafx.stage.Stage;
  * sezioni. Non contiene regole: mostra la sezione scelta dall'Operatore.
  *
  * La finestra ha un menu laterale comprimibile, con il numero di elementi di
- * ogni sezione, e una barra superiore con il pulsante "Aggiungi …" della
- * sezione attiva.
+ * ogni sezione, e una barra superiore con il nome della sezione attiva. Il
+ * pulsante "Aggiungi …" sta nella banda di ricerca di ogni sezione.
+ *
+ * Il menu si comprime e si espande con una breve animazione che parte subito
+ * al clic: il menu scorre fino alla nuova larghezza mentre i testi svaniscono
+ * o ricompaiono. Logo e icone non si spostano: il foglio di stile li mette
+ * già al centro del menu compresso.
  *
  * Come tutte le classi del package `gui`, non è soggetta a test automatici (NF2).
  *
@@ -49,17 +62,35 @@ public class FinestraPrincipaleController {
     /** @brief Larghezza del menu laterale compresso. */
     private static final double LARGHEZZA_MENU_COMPRESSO = 64;
 
-    /** @brief Spazio orizzontale interno delle voci del menu (10 + 10 px). */
-    private static final double MARGINE_VOCI = 20;
+    /**
+     * @brief Spazio orizzontale interno delle voci del menu (14 + 10 px).
+     *
+     * A sinistra ci sono 14 px perché l'icona stia al centro del menu
+     * compresso (vedi `.voce-menu` nel foglio di stile).
+     */
+    private static final double MARGINE_VOCI = 24;
 
-    /** @brief Testo del pulsante principale nella sezione Aule. */
-    private static final String AGGIUNGI_AULA = "Aggiungi aula";
+    /** @brief Durata dello scorrimento del menu tra le due larghezze. */
+    private static final Duration DURATA_SCORRIMENTO = Duration.millis(220);
 
-    /** @brief Testo del pulsante principale nella sezione Docenti. */
-    private static final String AGGIUNGI_DOCENTE = "Aggiungi docente";
+    /**
+     * @brief Durata della dissolvenza dei testi quando il menu si comprime.
+     *
+     * È breve perché i testi spariscano prima che il menu, stringendosi, li
+     * debba troncare.
+     */
+    private static final Duration DURATA_SCOMPARSA = Duration.millis(70);
 
-    /** @brief Testo del pulsante principale nella sezione Prenotazioni. */
-    private static final String AGGIUNGI_PRENOTAZIONE = "Aggiungi prenotazione";
+    /**
+     * @brief Istante in cui i testi ricompaiono mentre il menu si espande.
+     *
+     * A quel punto dello scorrimento il menu è già largo più di 210 px e i
+     * testi ci stanno interi.
+     */
+    private static final Duration INIZIO_COMPARSA = Duration.millis(170);
+
+    /** @brief Durata della comparsa dei testi quando il menu si espande. */
+    private static final Duration DURATA_COMPARSA = Duration.millis(100);
 
     /** @brief Suggerimento del pulsante che comprime il menu. */
     private static final String COMPRIMI_MENU = "Comprimi menu";
@@ -137,9 +168,9 @@ public class FinestraPrincipaleController {
     /** @brief Pulsante che comprime o espande il menu. */
     @FXML
     private Button comprimi;
-    /** @brief Pulsante "Aggiungi …" della sezione attiva. */
+    /** @brief Nome della sezione attiva, nella barra superiore. */
     @FXML
-    private Button aggiungi;
+    private Label titoloSezione;
     /** @brief Radice della sezione Aule. */
     @FXML
     private Node aule;
@@ -162,10 +193,17 @@ public class FinestraPrincipaleController {
     private GestoreDocenti gestoreDocenti;
     /** @brief Gestore delle prenotazioni, `null` finché l'applicazione non è avviata. */
     private GestorePrenotazioni gestorePrenotazioni;
-    /** @brief Azione del pulsante "Aggiungi …" nella sezione attiva. */
-    private Runnable azioneAggiungi;
-    /** @brief `true` se il menu laterale è compresso. */
+    /** @brief `true` se il menu laterale è compresso, o si sta comprimendo. */
     private boolean menuCompresso;
+    /**
+     * @brief Avanzamento della compressione del menu: 0 espanso, 1 compresso.
+     *
+     * La larghezza del menu e lo spostamento di logo e icone sono legati a
+     * questo valore, così l'animazione deve far variare solo lui.
+     */
+    private final DoubleProperty compressione = new SimpleDoubleProperty(0);
+    /** @brief Animazione del menu in corso, `null` se non ce n'è mai stata una. */
+    private Timeline animazioneMenu;
 
     /**
      * @brief Prepara la finestra: mostra la sezione Aule e collega gli aggiornamenti dei contatori.
@@ -178,6 +216,8 @@ public class FinestraPrincipaleController {
         graficaDocenti.prefWidthProperty().bind(voceDocenti.widthProperty().subtract(MARGINE_VOCI));
         graficaPrenotazioni.prefWidthProperty().bind(
                 vocePrenotazioni.widthProperty().subtract(MARGINE_VOCI));
+        collegaCompressione();
+        Dialoghi.attivaInfo(radice);
         comprimi.setTooltip(new Tooltip(COMPRIMI_MENU));
         voceAule.setTooltip(new Tooltip(testoAule.getText()));
         voceDocenti.setTooltip(new Tooltip(testoDocenti.getText()));
@@ -193,7 +233,7 @@ public class FinestraPrincipaleController {
                 registra();
             }
         });
-        attiva(aule, voceAule, AGGIUNGI_AULA, auleController::onAggiungi);
+        attiva(aule, voceAule, testoAule);
     }
 
     /**
@@ -228,9 +268,9 @@ public class FinestraPrincipaleController {
      *
      * Va chiamato al posto di avvia() quando la configurazione non è
      * leggibile o il database non è raggiungibile (FI5.5, FI5.7). L'errore è
-     * mostrato in evidenza al posto delle sezioni, le voci del menu e il
-     * pulsante "Aggiungi …" sono disattivati e lo stato del database in fondo
-     * al menu diventa rosso.
+     * mostrato in evidenza al posto delle sezioni, le voci del menu sono
+     * disattivate, la barra superiore non nomina alcuna sezione e lo stato del
+     * database in fondo al menu diventa rosso.
      *
      * @pre `messaggio != null`
      * @post Nessuna sezione consente operazioni sull'archivio.
@@ -255,8 +295,7 @@ public class FinestraPrincipaleController {
         contatoreAule.setText("");
         contatoreDocenti.setText("");
         contatorePrenotazioni.setText("");
-        aggiungi.setVisible(false);
-        azioneAggiungi = null;
+        titoloSezione.setText("");
         titoloDatabase.setText(DATABASE_NON_COLLEGATO);
         pallinoDatabase.getStyleClass().setAll("pallino-rosso");
     }
@@ -268,7 +307,7 @@ public class FinestraPrincipaleController {
      */
     @FXML
     public void mostraAule() {
-        attiva(aule, voceAule, AGGIUNGI_AULA, auleController::onAggiungi);
+        attiva(aule, voceAule, testoAule);
         auleController.aggiornaElenco();
         aggiornaContatori();
     }
@@ -280,7 +319,7 @@ public class FinestraPrincipaleController {
      */
     @FXML
     public void mostraDocenti() {
-        attiva(docenti, voceDocenti, AGGIUNGI_DOCENTE, docentiController::onAggiungi);
+        attiva(docenti, voceDocenti, testoDocenti);
         docentiController.aggiornaElenco();
         aggiornaContatori();
     }
@@ -295,57 +334,111 @@ public class FinestraPrincipaleController {
      */
     @FXML
     public void mostraPrenotazioni() {
-        attiva(prenotazioni, vocePrenotazioni, AGGIUNGI_PRENOTAZIONE,
-                prenotazioniController::onAggiungi);
+        attiva(prenotazioni, vocePrenotazioni, testoPrenotazioni);
         prenotazioniController.aggiornaScelte();
         prenotazioniController.aggiornaElenco();
         aggiornaContatori();
     }
 
     /**
-     * @brief Esegue il comando "Aggiungi …" della sezione attiva.
-     */
-    @FXML
-    private void onAggiungi() {
-        if (azioneAggiungi != null) {
-            azioneAggiungi.run();
-        }
-    }
-
-    /**
-     * @brief Comprime il menu laterale alle sole icone, oppure lo espande.
+     * @brief Comprime il menu laterale alle sole icone, oppure lo espande, con un'animazione.
+     *
+     * Il menu comincia a scorrere subito. In compressione i testi svaniscono
+     * nei primi istanti, prima che il menu li debba troncare; in espansione
+     * ricompaiono verso la fine, quando c'è di nuovo posto. Un nuovo clic
+     * durante l'animazione la inverte a partire dal punto raggiunto.
      */
     @FXML
     private void onComprimiMenu() {
         menuCompresso = !menuCompresso;
-        double larghezza = menuCompresso ? LARGHEZZA_MENU_COMPRESSO : LARGHEZZA_MENU;
-        menu.setMinWidth(larghezza);
-        menu.setPrefWidth(larghezza);
-        menu.setMaxWidth(larghezza);
-        boolean testiVisibili = !menuCompresso;
-        Node[] testi = {testoLogo, testoAule, testoDocenti, testoPrenotazioni, contatoreAule,
-            contatoreDocenti, contatorePrenotazioni, testoDatabase};
-        for (Node testo : testi) {
-            testo.setVisible(testiVisibili);
-            testo.setManaged(testiVisibili);
+        if (animazioneMenu != null) {
+            animazioneMenu.stop();
         }
-        if (menuCompresso) {
-            menu.getStyleClass().add("compresso");
-        } else {
-            menu.getStyleClass().remove("compresso");
-        }
+        animazioneMenu = menuCompresso ? animazioneCompressione() : animazioneEspansione();
+        animazioneMenu.play();
         comprimi.getTooltip().setText(menuCompresso ? ESPANDI_MENU : COMPRIMI_MENU);
     }
 
     /**
-     * @brief Rende visibile una sezione ed evidenzia la sua voce di menu.
+     * @brief Lega la larghezza del menu all'avanzamento della compressione.
+     */
+    private void collegaCompressione() {
+        DoubleBinding larghezza = compressione.multiply(LARGHEZZA_MENU_COMPRESSO - LARGHEZZA_MENU)
+                .add(LARGHEZZA_MENU);
+        menu.minWidthProperty().bind(larghezza);
+        menu.prefWidthProperty().bind(larghezza);
+        menu.maxWidthProperty().bind(larghezza);
+    }
+
+    /**
+     * @brief Crea l'animazione che comprime il menu: lo scorrimento e, nello stesso momento, la dissolvenza dei testi.
+     *
+     * Alla fine della dissolvenza i testi escono dall'impaginazione.
+     *
+     * @return L'animazione, da avviare.
+     */
+    private Timeline animazioneCompressione() {
+        Node[] testi = testiMenu();
+        KeyValue[] trasparenti = new KeyValue[testi.length];
+        for (int i = 0; i < testi.length; i++) {
+            trasparenti[i] = new KeyValue(testi[i].opacityProperty(), 0);
+        }
+        return new Timeline(
+                new KeyFrame(DURATA_SCOMPARSA, e -> mostraTestiMenu(false), trasparenti),
+                new KeyFrame(DURATA_SCORRIMENTO, new KeyValue(compressione, 1, Interpolator.EASE_BOTH)));
+    }
+
+    /**
+     * @brief Crea l'animazione che espande il menu: lo scorrimento e, verso la fine, la comparsa dei testi.
+     *
+     * Fino a INIZIO_COMPARSA i testi restano fuori dall'impaginazione con la
+     * loro trasparenza attuale; poi rientrano e diventano opachi.
+     *
+     * @return L'animazione, da avviare.
+     */
+    private Timeline animazioneEspansione() {
+        Node[] testi = testiMenu();
+        KeyValue[] fermi = new KeyValue[testi.length];
+        KeyValue[] opachi = new KeyValue[testi.length];
+        for (int i = 0; i < testi.length; i++) {
+            fermi[i] = new KeyValue(testi[i].opacityProperty(), testi[i].getOpacity());
+            opachi[i] = new KeyValue(testi[i].opacityProperty(), 1);
+        }
+        return new Timeline(
+                new KeyFrame(INIZIO_COMPARSA, e -> mostraTestiMenu(true), fermi),
+                new KeyFrame(DURATA_SCORRIMENTO, new KeyValue(compressione, 0, Interpolator.EASE_BOTH)),
+                new KeyFrame(INIZIO_COMPARSA.add(DURATA_COMPARSA), opachi));
+    }
+
+    /**
+     * @brief Restituisce i testi del menu, che il menu compresso nasconde.
+     *
+     * @return Nome dell'applicazione, testi e contatori delle voci, stato del database.
+     */
+    private Node[] testiMenu() {
+        return new Node[] {testoLogo, testoAule, testoDocenti, testoPrenotazioni, contatoreAule,
+            contatoreDocenti, contatorePrenotazioni, testoDatabase};
+    }
+
+    /**
+     * @brief Mostra i testi del menu, oppure li nasconde togliendoli dall'impaginazione.
+     *
+     * @param[in] visibili `true` per mostrarli.
+     */
+    private void mostraTestiMenu(boolean visibili) {
+        for (Node testo : testiMenu()) {
+            Dialoghi.mostra(testo, visibili);
+        }
+    }
+
+    /**
+     * @brief Rende visibile una sezione, evidenzia la sua voce di menu e ne scrive il nome nella barra superiore.
      *
      * @param[in] sezione Radice della sezione da mostrare.
      * @param[in] voce Voce del menu corrispondente.
-     * @param[in] testoAggiungi Testo del pulsante "Aggiungi …".
-     * @param[in] azione Azione del pulsante "Aggiungi …".
+     * @param[in] nome Testo della voce, cioè il nome della sezione.
      */
-    private void attiva(Node sezione, Button voce, String testoAggiungi, Runnable azione) {
+    private void attiva(Node sezione, Button voce, Label nome) {
         if (erroreAvvio.isVisible()) {
             return;
         }
@@ -358,8 +451,7 @@ public class FinestraPrincipaleController {
             altra.getStyleClass().remove(ATTIVA);
         }
         voce.getStyleClass().add(ATTIVA);
-        aggiungi.setText(testoAggiungi);
-        azioneAggiungi = azione;
+        titoloSezione.setText(nome.getText());
     }
 
     /**

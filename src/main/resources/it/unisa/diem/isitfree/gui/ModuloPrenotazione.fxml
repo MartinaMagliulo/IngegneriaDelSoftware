@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  ModuloPrenotazione.fxml - modulo di inserimento e modifica di una prenotazione
+  (UC10, UC13, IU3.1, IU3.2, IU3.3).
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Stesso schema dei moduli delle tavole A.2 e A.3. La scheda è mostrata in una finestra
+  modale creata da ModuloPrenotazioneController.
+-->
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.DatePicker?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.shape.SVGPath?>
+
+<VBox fx:id="scheda" styleClass="modale" prefWidth="640" maxWidth="640"
+      xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="it.unisa.diem.isitfree.gui.ModuloPrenotazioneController">
+
+    <HBox styleClass="intestazione-modale">
+        <StackPane styleClass="icona-modale">
+            <StackPane styleClass="icona-18">
+                <SVGPath fx:id="iconaIntestazione" styleClass="tratto"/>
+            </StackPane>
+        </StackPane>
+        <VBox spacing="4" minWidth="0" HBox.hgrow="ALWAYS">
+            <Label fx:id="titolo" styleClass="titolo-modale"/>
+            <HBox fx:id="descrizioneNuova" alignment="CENTER_LEFT">
+                <Label text="Inserisci i dati della prenotazione. I campi con " styleClass="descrizione-modale"/>
+                <Label text="*" styleClass="asterisco"/>
+                <Label text=" sono obbligatori." styleClass="descrizione-modale"/>
+            </HBox>
+            <Label fx:id="descrizioneModifica" styleClass="descrizione-modale" wrapText="true"/>
+        </VBox>
+        <Button styleClass="bottone-icona" onAction="#onAnnulla" mnemonicParsing="false"
+                focusTraversable="false" accessibleText="Chiudi">
+            <graphic>
+                <StackPane styleClass="icona-16">
+                    <SVGPath styleClass="tratto, tratto-spesso" content="M6 6l12 12M18 6 6 18"/>
+                </StackPane>
+            </graphic>
+        </Button>
+    </HBox>
+
+    <VBox styleClass="corpo-modale" spacing="18">
+        <!-- Riquadro d'errore: campi non validi, conflitti (IU3.3) o salvataggio non riuscito -->
+        <HBox fx:id="banner" styleClass="banner-errore" visible="false" managed="false">
+            <StackPane styleClass="icona-16">
+                <SVGPath styleClass="tratto, tratto-rosso"
+                         content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 7.5v5.5M12 16.5h.01"/>
+            </StackPane>
+            <VBox spacing="2" minWidth="0" HBox.hgrow="ALWAYS">
+                <Label fx:id="titoloBanner" styleClass="titolo-banner" wrapText="true"/>
+                <Label fx:id="testoBanner" styleClass="testo-banner" wrapText="true"/>
+                <VBox fx:id="elencoConflitti" styleClass="elenco-conflitti" visible="false" managed="false"/>
+            </VBox>
+        </HBox>
+
+        <!-- Aula e docente -->
+        <GridPane hgap="16">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="50"/>
+                <ColumnConstraints percentWidth="50"/>
+            </columnConstraints>
+            <VBox spacing="6" GridPane.columnIndex="0" minWidth="0">
+                <HBox>
+                    <Label text="Aula" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <ComboBox fx:id="aula" styleClass="campo-modulo" maxWidth="Infinity" promptText="Scegli un'aula"
+                          visibleRowCount="8"/>
+                <Label fx:id="erroreAula" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+            <VBox spacing="6" GridPane.columnIndex="1" minWidth="0">
+                <HBox>
+                    <Label text="Docente" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <ComboBox fx:id="docente" styleClass="campo-modulo" maxWidth="Infinity" promptText="Scegli un docente"
+                          visibleRowCount="8"/>
+                <Label fx:id="erroreDocente" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+        </GridPane>
+
+        <!-- Tipo di attività e denominazione -->
+        <GridPane hgap="16">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="38.46"/>
+                <ColumnConstraints percentWidth="61.54"/>
+            </columnConstraints>
+            <VBox spacing="6" GridPane.columnIndex="0" minWidth="0">
+                <HBox>
+                    <Label text="Tipo di attività" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <ComboBox fx:id="tipo" styleClass="campo-modulo" maxWidth="Infinity" promptText="Scegli il tipo"/>
+                <Label fx:id="erroreTipo" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+            <VBox spacing="6" GridPane.columnIndex="1" minWidth="0">
+                <HBox>
+                    <Label text="Denominazione" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <TextField fx:id="denominazione" styleClass="campo" promptText="es. Analisi matematica I"/>
+                <Label fx:id="erroreDenominazione" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+        </GridPane>
+
+        <!-- Data e fascia oraria -->
+        <GridPane hgap="16">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="38.46"/>
+                <ColumnConstraints percentWidth="30.77"/>
+                <ColumnConstraints percentWidth="30.77"/>
+            </columnConstraints>
+            <VBox spacing="6" GridPane.columnIndex="0" minWidth="0">
+                <HBox>
+                    <Label text="Data" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <DatePicker fx:id="data" styleClass="campo-modulo" maxWidth="Infinity"/>
+                <Label fx:id="erroreData" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+            <VBox spacing="6" GridPane.columnIndex="1" minWidth="0">
+                <HBox>
+                    <Label text="Ora di inizio" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <TextField fx:id="oraInizio" styleClass="campo" promptText="es. 09:00"/>
+                <Label fx:id="erroreOraInizio" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+            <VBox spacing="6" GridPane.columnIndex="2" minWidth="0">
+                <HBox>
+                    <Label text="Ora di fine" styleClass="etichetta-modulo"/>
+                    <Label text=" *" styleClass="asterisco"/>
+                </HBox>
+                <TextField fx:id="oraFine" styleClass="campo" promptText="es. 11:00"/>
+                <Label fx:id="erroreOraFine" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+            </VBox>
+        </GridPane>
+
+        <!-- Ricorrenza settimanale (IU3.2), solo per una nuova prenotazione -->
+        <VBox fx:id="sezioneRicorrenza" spacing="12">
+            <HBox fx:id="opzioneRicorrenza" styleClass="casella-dotazione, opzione-ricorrenza">
+                <CheckBox fx:id="ricorrente" mnemonicParsing="false"/>
+                <StackPane styleClass="icona-16">
+                    <SVGPath styleClass="tratto, tratto-grigio" content="M17 2.5l3.5 3.5L17 9.5M3.5 11.5V10a4 4 0 0 1 4-4h13M7 21.5L3.5 18 7 14.5M20.5 12.5V14a4 4 0 0 1-4 4h-13"/>
+                </StackPane>
+                <VBox spacing="1" minWidth="0" alignment="CENTER_LEFT" HBox.hgrow="ALWAYS">
+                    <Label text="Ricorrenza settimanale" styleClass="titolo-opzione"/>
+                    <Label text="Ripete la prenotazione ogni settimana, nello stesso giorno e con lo stesso orario."
+                           styleClass="testo-opzione" wrapText="true"/>
+                </VBox>
+            </HBox>
+            <GridPane fx:id="grigliaTermine" hgap="16" visible="false" managed="false">
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="38.46"/>
+                    <ColumnConstraints percentWidth="61.54"/>
+                </columnConstraints>
+                <VBox spacing="6" GridPane.columnIndex="0" minWidth="0">
+                    <HBox>
+                        <Label text="Data di termine" styleClass="etichetta-modulo"/>
+                        <Label text=" *" styleClass="asterisco"/>
+                    </HBox>
+                    <DatePicker fx:id="dataTermine" styleClass="campo-modulo" maxWidth="Infinity"/>
+                    <Label fx:id="erroreDataTermine" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+                </VBox>
+                <VBox GridPane.columnIndex="1" minWidth="0" alignment="BOTTOM_LEFT">
+                    <Label fx:id="aiutoTermine" styleClass="aiuto-campo" wrapText="true"
+                           text="Si ripete ogni settimana fino a questa data compresa."/>
+                </VBox>
+            </GridPane>
+        </VBox>
+
+        <!-- Nota per la modifica di un'occorrenza di una serie (FI4.9) -->
+        <HBox fx:id="notaSerie" styleClass="banner-info" visible="false" managed="false">
+            <StackPane styleClass="icona-16">
+                <SVGPath styleClass="tratto, tratto-primario" content="M17 2.5l3.5 3.5L17 9.5M3.5 11.5V10a4 4 0 0 1 4-4h13M7 21.5L3.5 18 7 14.5M20.5 12.5V14a4 4 0 0 1-4 4h-13"/>
+            </StackPane>
+            <Label styleClass="testo-banner" wrapText="true" minWidth="0" HBox.hgrow="ALWAYS"
+                   text="Fa parte di una serie settimanale: la modifica riguarda solo questa prenotazione, le altre occorrenze restano invariate."/>
+        </HBox>
+    </VBox>
+
+    <HBox styleClass="piede-modale">
+        <Button text="Annulla" styleClass="bottone" onAction="#onAnnulla" mnemonicParsing="false"/>
+        <Button fx:id="conferma" styleClass="bottone, bottone-primario, bottone-con-icona"
+                onAction="#onConferma" mnemonicParsing="false" defaultButton="true">
+            <graphic>
+                <StackPane styleClass="icona-16">
+                    <SVGPath fx:id="iconaConferma" styleClass="tratto, tratto-bianco, tratto-spesso"/>
+                </StackPane>
+            </graphic>
+        </Button>
+    </HBox>
+</VBox>

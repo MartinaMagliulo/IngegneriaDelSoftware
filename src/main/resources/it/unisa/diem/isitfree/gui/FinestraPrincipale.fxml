@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  FinestraPrincipale.fxml - finestra principale con le sezioni Aule, Docenti e Prenotazioni (IU1.1).
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Menu laterale di 240 px comprimibile a 64 px, barra superiore di 52 px con il pulsante
+  "Aggiungi ..." della sezione attiva, sezioni incluse con fx:include.
+-->
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.shape.Circle?>
+<?import javafx.scene.shape.SVGPath?>
+
+<StackPane fx:id="radice" prefWidth="1280" prefHeight="800" stylesheets="@stile.css"
+           xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="it.unisa.diem.isitfree.gui.FinestraPrincipaleController">
+    <BorderPane>
+        <left>
+            <VBox fx:id="menu" styleClass="menu-laterale" minWidth="240" prefWidth="240" maxWidth="240">
+                <!-- Logo: porta bianca su quadrato blu, con pallino verde -->
+                <HBox styleClass="area-logo">
+                    <Pane minWidth="28" prefWidth="28" maxWidth="28" minHeight="28" prefHeight="28" maxHeight="28">
+                        <Region styleClass="logo-quadrato" prefWidth="28" prefHeight="28"/>
+                        <Region styleClass="logo-porta" layoutX="8" layoutY="11" prefWidth="12" prefHeight="17"/>
+                        <Circle layoutX="17.5" layoutY="16.5" radius="1.5" fill="#13254A"/>
+                        <Circle layoutX="25.5" layoutY="2.5" radius="3.5" fill="#22C55E" stroke="#FAFAFA" strokeWidth="2"/>
+                    </Pane>
+                    <VBox fx:id="testoLogo" spacing="0">
+                        <Label text="IsItFree?" styleClass="logo-titolo"/>
+                        <Label text="Uni Room Booking" styleClass="logo-sottotitolo"/>
+                    </VBox>
+                </HBox>
+
+                <VBox styleClass="voci-menu" VBox.vgrow="ALWAYS">
+                    <Button fx:id="voceAule" styleClass="voce-menu" maxWidth="Infinity" onAction="#mostraAule"
+                            mnemonicParsing="false" accessibleText="Aule">
+                        <graphic>
+                            <HBox fx:id="graficaAule" spacing="10" alignment="CENTER_LEFT">
+                                <StackPane styleClass="icona-16">
+                                    <SVGPath styleClass="tratto" content="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M15 12h.01"/>
+                                </StackPane>
+                                <Label fx:id="testoAule" text="Aule" styleClass="testo-voce" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                                <Label fx:id="contatoreAule" styleClass="contatore"/>
+                            </HBox>
+                        </graphic>
+                    </Button>
+                    <Button fx:id="voceDocenti" styleClass="voce-menu" maxWidth="Infinity" onAction="#mostraDocenti"
+                            mnemonicParsing="false" accessibleText="Docenti">
+                        <graphic>
+                            <HBox fx:id="graficaDocenti" spacing="10" alignment="CENTER_LEFT">
+                                <StackPane styleClass="icona-16">
+                                    <SVGPath styleClass="tratto" content="M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>
+                                </StackPane>
+                                <Label fx:id="testoDocenti" text="Docenti" styleClass="testo-voce" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                                <Label fx:id="contatoreDocenti" styleClass="contatore"/>
+                            </HBox>
+                        </graphic>
+                    </Button>
+                    <Button fx:id="vocePrenotazioni" styleClass="voce-menu" maxWidth="Infinity" onAction="#mostraPrenotazioni"
+                            mnemonicParsing="false" accessibleText="Prenotazioni">
+                        <graphic>
+                            <HBox fx:id="graficaPrenotazioni" spacing="10" alignment="CENTER_LEFT">
+                                <StackPane styleClass="icona-16">
+                                    <SVGPath styleClass="tratto" content="M5 4.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM3 9.5h18M8 2.5v4M16 2.5v4"/>
+                                </StackPane>
+                                <Label fx:id="testoPrenotazioni" text="Prenotazioni" styleClass="testo-voce" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                                <Label fx:id="contatorePrenotazioni" styleClass="contatore"/>
+                            </HBox>
+                        </graphic>
+                    </Button>
+                </VBox>
+
+                <!-- Stato del collegamento al database -->
+                <VBox styleClass="piede-menu">
+                    <HBox styleClass="stato-database">
+                        <Pane minWidth="16" prefWidth="16" maxWidth="16" minHeight="16" prefHeight="16" maxHeight="16">
+                            <StackPane styleClass="icona-16">
+                                <SVGPath styleClass="tratto" content="M4 5.5a8 3 0 1 0 16 0a8 3 0 1 0 -16 0M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>
+                            </StackPane>
+                            <Circle fx:id="pallinoDatabase" layoutX="15" layoutY="14" radius="3.25" styleClass="pallino-verde"/>
+                        </Pane>
+                        <VBox fx:id="testoDatabase">
+                            <Label fx:id="titoloDatabase" text="Database collegato" styleClass="stato-database-titolo"/>
+                            <Label text="PostgreSQL" styleClass="logo-sottotitolo"/>
+                        </VBox>
+                    </HBox>
+                </VBox>
+            </VBox>
+        </left>
+
+        <center>
+            <VBox>
+                <HBox styleClass="barra-superiore">
+                    <Button fx:id="comprimi" styleClass="bottone-icona" onAction="#onComprimiMenu" mnemonicParsing="false">
+                        <graphic>
+                            <StackPane styleClass="icona-16">
+                                <SVGPath styleClass="tratto" content="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 3v18"/>
+                            </StackPane>
+                        </graphic>
+                    </Button>
+                    <Region styleClass="separatore-verticale"/>
+                    <Label text="Gestione" styleClass="percorso"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="aggiungi" text="Aggiungi aula" onAction="#onAggiungi" mnemonicParsing="false"
+                            styleClass="bottone, bottone-primario, bottone-barra">
+                        <graphic>
+                            <StackPane styleClass="icona-16">
+                                <SVGPath styleClass="tratto, tratto-bianco, tratto-spesso" content="M12 5v14M5 12h14"/>
+                            </StackPane>
+                        </graphic>
+                    </Button>
+                </HBox>
+
+                <StackPane fx:id="contenitore" VBox.vgrow="ALWAYS">
+                    <fx:include fx:id="aule" source="Aule.fxml"/>
+                    <fx:include fx:id="docenti" source="Docenti.fxml"/>
+                    <fx:include fx:id="prenotazioni" source="Prenotazioni.fxml"/>
+
+                    <!-- Errore di avvio (UC14, FI5.5, FI5.7): nessuna operazione disponibile -->
+                    <VBox fx:id="erroreAvvio" styleClass="errore-avvio" visible="false" managed="false">
+                        <VBox styleClass="card-errore-avvio">
+                            <StackPane styleClass="icona-modale, pericolo" alignment="CENTER" maxWidth="38">
+                                <StackPane styleClass="icona-18">
+                                    <SVGPath styleClass="tratto" content="M4 5.5a8 3 0 1 0 16 0a8 3 0 1 0 -16 0M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>
+                                </StackPane>
+                            </StackPane>
+                            <Label text="Impossibile aprire l'archivio" styleClass="titolo-errore-avvio"/>
+                            <Label fx:id="messaggioErroreAvvio" styleClass="messaggio-errore-avvio" wrapText="true" maxWidth="Infinity"/>
+                            <Label wrapText="true" styleClass="descrizione-modale"
+                                   text="Finché il problema non è risolto nessuna operazione sull'archivio è disponibile. Chiudi l'applicazione, correggi la causa indicata e avviala di nuovo."/>
+                        </VBox>
+                    </VBox>
+                </StackPane>
+            </VBox>
+        </center>
+    </BorderPane>
+</StackPane>

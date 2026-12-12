@@ -3,9 +3,10 @@
 <!--
   Prenotazioni.fxml - sezione Prenotazioni: filtri, tabella o calendario e comandi
   (UC10-UC13, UC15, IU1.2, IU1.7, IU1.8, IU3.4).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
   Stesso linguaggio visivo delle tavole A.1 e D.1. La vista calendario (Calendario.fxml)
-  è caricata da PrenotazioniController e posta nel contenitore "viste".
+  è caricata da PrenotazioniController e posta nel contenitore "viste". Il pulsante
+  "Aggiungi prenotazione" della banda è il comando principale della sezione.
 -->
 
 <?import javafx.scene.control.Button?>
@@ -37,24 +38,29 @@
             <Label text="Le prenotazioni delle aule, in ordine di data e ora di inizio."
                    styleClass="descrizione-pagina"/>
         </VBox>
-        <HBox styleClass="interruttore" minWidth="-Infinity">
-            <ToggleButton fx:id="vistaTabella" text="Tabella" toggleGroup="$gruppoViste" selected="true"
-                          onAction="#onCambiaVista" mnemonicParsing="false">
-                <graphic>
-                    <StackPane styleClass="icona-14">
-                        <SVGPath styleClass="tratto, tratto-grigio" content="M4 4h16v16H4zM4 9.5h16M4 15h16M10 9.5V20"/>
-                    </StackPane>
-                </graphic>
-            </ToggleButton>
-            <ToggleButton fx:id="vistaCalendario" text="Calendario" toggleGroup="$gruppoViste"
-                          onAction="#onCambiaVista" mnemonicParsing="false">
-                <graphic>
-                    <StackPane styleClass="icona-14">
-                        <SVGPath styleClass="tratto, tratto-grigio" content="M5 4.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM3 9.5h18M8 2.5v4M16 2.5v4"/>
-                    </StackPane>
-                </graphic>
-            </ToggleButton>
-        </HBox>
+        <!-- Interruttore delle viste: il riquadro bianco (indicatoreVista) sta dietro i pulsanti e
+             scorre sotto la vista scelta. maxHeight: l'interruttore non si allunga fino all'altezza del titolo. -->
+        <StackPane styleClass="interruttore" alignment="CENTER_LEFT" minWidth="-Infinity" maxHeight="-Infinity">
+            <Region fx:id="indicatoreVista" styleClass="indicatore-interruttore"/>
+            <HBox styleClass="pulsanti-interruttore">
+                <ToggleButton fx:id="vistaTabella" text="Tabella" toggleGroup="$gruppoViste" selected="true"
+                              onAction="#onCambiaVista" mnemonicParsing="false">
+                    <graphic>
+                        <StackPane styleClass="icona-14">
+                            <SVGPath styleClass="tratto, tratto-grigio" content="M4 4h16v16H4zM4 9.5h16M4 15h16M10 9.5V20"/>
+                        </StackPane>
+                    </graphic>
+                </ToggleButton>
+                <ToggleButton fx:id="vistaCalendario" text="Calendario" toggleGroup="$gruppoViste"
+                              onAction="#onCambiaVista" mnemonicParsing="false">
+                    <graphic>
+                        <StackPane styleClass="icona-14">
+                            <SVGPath styleClass="tratto, tratto-grigio" content="M5 4.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM3 9.5h18M8 2.5v4M16 2.5v4"/>
+                        </StackPane>
+                    </graphic>
+                </ToggleButton>
+            </HBox>
+        </StackPane>
         <Button fx:id="disponibili" text="Aule disponibili" onAction="#onCercaDisponibilita" mnemonicParsing="false"
                 styleClass="bottone, bottone-barra" minWidth="-Infinity">
             <graphic>
@@ -87,18 +93,6 @@
             <HBox fx:id="campoDenominazione" styleClass="campo-ricerca" minWidth="200">
                 <HBox styleClass="etichetta-campo-ricerca" minWidth="-Infinity">
                     <Label text="Denominazione"/>
-                    <Label styleClass="info">
-                        <graphic>
-                            <StackPane styleClass="icona-13">
-                                <SVGPath styleClass="tratto, tratto-spesso, tratto-grigio"
-                                         content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.5h.01"/>
-                            </StackPane>
-                        </graphic>
-                        <tooltip>
-                            <Tooltip text="Ricerca parziale: trova le prenotazioni la cui denominazione contiene il testo inserito. Maiuscole e minuscole sono indifferenti."
-                                     wrapText="true" maxWidth="320"/>
-                        </tooltip>
-                    </Label>
                 </HBox>
                 <TextField fx:id="denominazione" promptText="es. Analisi" HBox.hgrow="ALWAYS"/>
             </HBox>
@@ -106,10 +100,10 @@
             <Region HBox.hgrow="ALWAYS" minWidth="0"/>
 
             <Button fx:id="aggiungiBanda" text="Aggiungi prenotazione" onAction="#onAggiungi" mnemonicParsing="false"
-                    styleClass="bottone, bottone-banda" minWidth="-Infinity">
+                    styleClass="bottone, bottone-primario, bottone-banda" minWidth="-Infinity">
                 <graphic>
                     <StackPane styleClass="icona-14">
-                        <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M12 5v14M5 12h14"/>
+                        <SVGPath styleClass="tratto, tratto-bianco, tratto-spesso" content="M12 5v14M5 12h14"/>
                     </StackPane>
                 </graphic>
             </Button>

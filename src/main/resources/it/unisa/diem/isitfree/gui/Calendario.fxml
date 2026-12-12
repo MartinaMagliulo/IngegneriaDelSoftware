@@ -2,9 +2,10 @@
 
 <!--
   Calendario.fxml - vista calendario settimanale delle prenotazioni (UC15, IU1.8, IU1.9).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
   Caricato da PrenotazioniController e mostrato al posto della tabella; griglia, intestazione
-  dei giorni e blocchi delle prenotazioni sono disegnati da CalendarioController.
+  dei giorni (o delle aule, nel giorno per aula), blocchi delle prenotazioni, voci della legenda
+  e scheda della prenotazione selezionata sono disegnati da CalendarioController.
 -->
 
 <?import javafx.scene.control.Button?>
@@ -22,8 +23,21 @@
       fx:controller="it.unisa.diem.isitfree.gui.CalendarioController">
 
     <HBox styleClass="barra-calendario">
-        <Button styleClass="bottone, bottone-settimana" onAction="#onSettimanaPrecedente" mnemonicParsing="false"
-                accessibleText="Settimana precedente">
+        <!-- visibile solo nel giorno per aula: torna alla settimana -->
+        <Button fx:id="tornaSettimana" text="Settimana" onAction="#onTornaSettimana" mnemonicParsing="false"
+                styleClass="bottone, bottone-piccolo, bottone-torna" visible="false" managed="false"
+                minWidth="-Infinity" accessibleText="Torna alla settimana">
+            <graphic>
+                <StackPane styleClass="icona-14">
+                    <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M19 12H5M11 18l-6-6 6-6"/>
+                </StackPane>
+            </graphic>
+            <tooltip>
+                <Tooltip text="Torna alla settimana (Esc)"/>
+            </tooltip>
+        </Button>
+        <Button fx:id="precedente" styleClass="bottone, bottone-settimana" onAction="#onPrecedente"
+                mnemonicParsing="false" accessibleText="Settimana precedente">
             <graphic>
                 <StackPane styleClass="icona-16">
                     <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M15 5l-7 7 7 7"/>
@@ -33,8 +47,8 @@
                 <Tooltip text="Settimana precedente"/>
             </tooltip>
         </Button>
-        <Button styleClass="bottone, bottone-settimana" onAction="#onSettimanaSuccessiva" mnemonicParsing="false"
-                accessibleText="Settimana successiva">
+        <Button fx:id="successivo" styleClass="bottone, bottone-settimana" onAction="#onSuccessivo"
+                mnemonicParsing="false" accessibleText="Settimana successiva">
             <graphic>
                 <StackPane styleClass="icona-16">
                     <SVGPath styleClass="tratto, tratto-scuro, tratto-spesso" content="M9 5l7 7-7 7"/>
@@ -45,10 +59,12 @@
             </tooltip>
         </Button>
         <Button fx:id="settimanaCorrente" text="Questa settimana" onAction="#onSettimanaCorrente"
-                mnemonicParsing="false" styleClass="bottone, bottone-piccolo, bottone-oggi"/>
-        <Label fx:id="titoloSettimana" styleClass="titolo-settimana"/>
+                mnemonicParsing="false" styleClass="bottone, bottone-piccolo, bottone-oggi" minWidth="-Infinity"/>
+        <Label fx:id="titoloSettimana" styleClass="titolo-settimana" minWidth="0"/>
         <Region HBox.hgrow="ALWAYS" minWidth="8"/>
-        <HBox fx:id="legenda" spacing="14" alignment="CENTER_LEFT"/>
+        <!-- voci create da CalendarioController: un clic nasconde o mostra un tipo di attività;
+             se la barra è stretta restano solo i quadratini colorati -->
+        <HBox fx:id="legenda" spacing="4" alignment="CENTER_LEFT" fillHeight="false"/>
         <Region styleClass="separatore-verticale"/>
         <Label fx:id="numeroSettimana" styleClass="info-selezione" minWidth="-Infinity"/>
     </HBox>
@@ -61,7 +77,8 @@
         </ScrollPane>
         <VBox fx:id="vuoto" styleClass="vuoto-calendario" visible="false" mouseTransparent="true"
               maxWidth="-Infinity" maxHeight="-Infinity">
-            <Label text="Nessuna prenotazione in questa settimana" styleClass="stato-vuoto-titolo"/>
+            <Label fx:id="titoloVuoto" text="Nessuna prenotazione in questa settimana"
+                   styleClass="stato-vuoto-titolo"/>
             <Label fx:id="testoVuoto" styleClass="stato-vuoto-testo"/>
         </VBox>
     </StackPane>

@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.event.Event;
 import javafx.event.EventHandler;
@@ -594,7 +595,10 @@ public final class Dialoghi {
                 mostraVelo(true);
             }
         });
-        finestra.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> centra(finestra));
+        finestra.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> {
+            finestra.sizeToScene();
+            Platform.runLater(() -> centra(finestra));
+        });
         finestra.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> {
             FINESTRE.remove(finestra);
             if (sullaPrincipale) {
@@ -1451,7 +1455,9 @@ public final class Dialoghi {
      */
     private static void centra(Stage finestra) {
         Window proprietaria = finestra.getOwner();
-        if (proprietaria == null) {
+        if (proprietaria == null
+                || Double.isNaN(finestra.getWidth())
+                || Double.isNaN(finestra.getHeight())) {
             finestra.centerOnScreen();
             return;
         }

@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -597,7 +598,7 @@ public class ModuloPrenotazioneController {
         } else {
             Dialoghi.avviso(PRENOTAZIONE_AGGIUNTA, descrivi(sceltaAula, intervallo) + ".");
         }
-        Dialoghi.esitoInvio(esito);
+        Platform.runLater(() -> Dialoghi.esitoInvio(esito));
     }
 
     /**

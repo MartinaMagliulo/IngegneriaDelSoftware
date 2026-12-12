@@ -3,7 +3,7 @@
  * @brief Definisce la classe ModuloPrenotazioneController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.2
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -35,6 +35,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -154,6 +156,9 @@ public class ModuloPrenotazioneController {
     /** @brief Motivo di un orario scritto in un formato non valido. */
     private static final String MOTIVO_ORA = "inserire un orario nel formato hh:mm";
 
+    /** @brief Testo dell'elenco dei docenti quando nessuno corrisponde a quanto scritto. */
+    private static final String NESSUN_DOCENTE = "Nessun docente trovato";
+
     /** @brief Ora di inizio usata solo per controllare gli altri campi quando l'intervallo non è valido. */
     private static final LocalTime INIZIO_DI_PROVA = LocalTime.of(8, 0);
 
@@ -184,6 +189,9 @@ public class ModuloPrenotazioneController {
     private GestoreAule gestoreAule;
     private GestoreDocenti gestoreDocenti;
     private Prenotazione prenotazioneInModifica;
+
+    /** @brief Tutti i docenti selezionabili; l'elenco `docente` ne mostra quelli che corrispondono alla ricerca. */
+    private final ObservableList<Docente> docenti = FXCollections.observableArrayList();
 
     /** @brief Finestra modale del modulo, mentre è aperto. */
     private Stage finestra;
@@ -223,7 +231,7 @@ public class ModuloPrenotazioneController {
     /** @brief Errore dell'aula. */
     @FXML
     private Label erroreAula;
-    /** @brief Docente responsabile. */
+    /** @brief Docente responsabile: si sceglie dall'elenco o scrivendo parte del nome o del cognome. */
     @FXML
     private ComboBox<Docente> docente;
     /** @brief Errore del docente. */
@@ -247,15 +255,15 @@ public class ModuloPrenotazioneController {
     /** @brief Errore della data. */
     @FXML
     private Label erroreData;
-    /** @brief Ora di inizio. */
+    /** @brief Ora di inizio: si scrive (es. "9", "930") o si sceglie tra gli orari proposti. */
     @FXML
-    private TextField oraInizio;
+    private ComboBox<String> oraInizio;
     /** @brief Errore dell'ora di inizio. */
     @FXML
     private Label erroreOraInizio;
-    /** @brief Ora di fine. */
+    /** @brief Ora di fine: proposta dopo l'inizio, si scrive o si sceglie tra gli orari successivi. */
     @FXML
-    private TextField oraFine;
+    private ComboBox<String> oraFine;
     /** @brief Errore dell'ora di fine. */
     @FXML
     private Label erroreOraFine;
@@ -291,18 +299,25 @@ public class ModuloPrenotazioneController {
     private SVGPath iconaConferma;
 
     /**
-     * @brief Prepara elenchi di scelta, selettori di data e opzione di ricorrenza.
+     * @brief Prepara elenchi di scelta, selettori di data, orari e opzione di ricorrenza.
+     *
+     * Il docente si cerca scrivendo parte del nome o del cognome; data e
+     * orari si scrivono senza separatori, e l'ora di fine è proposta dopo
+     * l'ora di inizio (InserimentoRapido).
      *
      * È chiamato da JavaFX dopo il caricamento del file FXML.
      */
     @FXML
     private void initialize() {
         Dialoghi.descriviScelte(aula, a -> a.getCodice() + PUNTO + a.getNome(), null);
-        Dialoghi.descriviScelte(docente, d -> d.getCognome() + SPAZIO + d.getNome(), null);
+        Dialoghi.descriviScelte(docente, ModuloPrenotazioneController::descriviDocente, null);
+        InserimentoRapido.cercaScrivendo(docente, docenti, ModuloPrenotazioneController::descriviDocente,
+                NESSUN_DOCENTE);
         Dialoghi.descriviScelte(tipo, TipoAttivita::getEtichetta, null);
         tipo.getItems().setAll(TipoAttivita.values());
         Dialoghi.impostaData(data);
         Dialoghi.impostaData(dataTermine);
+        InserimentoRapido.guidaOrari(oraInizio, oraFine);
         ricorrente.selectedProperty().addListener((o, prima, ora) -> {
             opzioneRicorrenza.getStyleClass().remove("selezionata");
             if (ora) {
@@ -400,8 +415,8 @@ public class ModuloPrenotazioneController {
         if (!aula.getItems().contains(prenotazione.getAula())) {
             aula.getItems().add(prenotazione.getAula());
         }
-        if (!docente.getItems().contains(prenotazione.getDocente())) {
-            docente.getItems().add(prenotazione.getDocente());
+        if (!docenti.contains(prenotazione.getDocente())) {
+            docenti.add(prenotazione.getDocente());
         }
         aula.setValue(prenotazione.getAula());
         docente.setValue(prenotazione.getDocente());
@@ -414,7 +429,7 @@ public class ModuloPrenotazioneController {
         iconaConferma.setContent(Dialoghi.ICONA_SPUNTA);
         Dialoghi.confermaSoloConModifiche(conferma, aula.valueProperty(), docente.valueProperty(),
                 tipo.valueProperty(), denominazione.textProperty(), data.getEditor().textProperty(),
-                oraInizio.textProperty(), oraFine.textProperty());
+                oraInizio.getEditor().textProperty(), oraFine.getEditor().textProperty());
         apri(denominazione);
     }
 
@@ -429,7 +444,8 @@ public class ModuloPrenotazioneController {
      * modulo resta aperto. Se tutto riesce chiude il modulo e mostra l'esito
      * dell'invio dell'e-mail.
      *
-     * Data e orari sono letti con it.unisa.diem.isitfree.util.Formati: un
+     * Data e orari sono letti con it.unisa.diem.isitfree.util.Formati, dopo
+     * aver completato gli orari scritti in fretta (es. "9" diventa 09:00): un
      * testo non leggibile è segnalato nel campo come gli errori del dominio.
      * Se l'intervallo non si può costruire, gli altri campi sono controllati
      * con le regole di Prenotazione e il gestore non è chiamato.
@@ -533,16 +549,18 @@ public class ModuloPrenotazioneController {
         Dialoghi.confermaSempre(conferma);
         if (gestoreAule != null && gestoreDocenti != null) {
             aula.getItems().setAll(gestoreAule.cerca(new CriteriAule()));
-            docente.getItems().setAll(gestoreDocenti.cerca(new CriteriDocenti()));
+            docenti.setAll(gestoreDocenti.cerca(new CriteriDocenti()));
         }
+        InserimentoRapido.azzeraRicerca(docente);
         aula.setValue(null);
         docente.setValue(null);
+        docente.getEditor().clear();
         tipo.setValue(null);
         denominazione.clear();
         data.setValue(null);
         data.getEditor().clear();
-        oraInizio.clear();
-        oraFine.clear();
+        InserimentoRapido.scriviOra(oraInizio, null);
+        InserimentoRapido.scriviOra(oraFine, null);
         ricorrente.setSelected(false);
         dataTermine.setValue(null);
         dataTermine.getEditor().clear();
@@ -557,8 +575,8 @@ public class ModuloPrenotazioneController {
     private void scriviIntervallo(Intervallo intervallo) {
         data.setValue(intervallo.getData());
         data.getEditor().setText(Formati.data(intervallo.getData()));
-        oraInizio.setText(Formati.ora(intervallo.getOraInizio()));
-        oraFine.setText(Formati.ora(intervallo.getOraFine()));
+        InserimentoRapido.scriviOra(oraInizio, Formati.ora(intervallo.getOraInizio()));
+        InserimentoRapido.scriviOra(oraFine, Formati.ora(intervallo.getOraFine()));
     }
 
     /**
@@ -645,13 +663,16 @@ public class ModuloPrenotazioneController {
     /**
      * @brief Legge un orario da un campo e registra il motivo se il testo non è un orario.
      *
-     * @param[in] campo Campo da leggere.
+     * Un orario scritto in fretta (es. "9" o "930") è prima completato nel
+     * campo (InserimentoRapido#testoOra(ComboBox)).
+     *
+     * @param[in,out] campo Campo da leggere.
      * @param[in] nome Nome del campo.
      * @param[in,out] errori Errori di conversione.
      * @return L'orario, oppure `null` se il campo è vuoto o non valido.
      */
-    private static LocalTime leggiOra(TextField campo, String nome, Map<String, String> errori) {
-        String testo = campo.getText();
+    private static LocalTime leggiOra(ComboBox<String> campo, String nome, Map<String, String> errori) {
+        String testo = InserimentoRapido.testoOra(campo);
         if (testo == null || testo.trim().isEmpty()) {
             return null;
         }
@@ -890,6 +911,16 @@ public class ModuloPrenotazioneController {
     private static String descrivi(Aula scelta, Intervallo intervallo) {
         return scelta.getCodice() + PUNTO + Dialoghi.giornoBreve(intervallo.getData()) + SPAZIO
                 + Formati.data(intervallo.getData()) + PUNTO + Dialoghi.orario(intervallo);
+    }
+
+    /**
+     * @brief Descrive un docente nell'elenco di scelta e nel campo di ricerca (es. "Rossi Mario").
+     *
+     * @param[in] d Docente.
+     * @return Cognome e nome.
+     */
+    private static String descriviDocente(Docente d) {
+        return d.getCognome() + SPAZIO + d.getNome();
     }
 
     /**

@@ -3,9 +3,11 @@
 <!--
   ModuloPrenotazione.fxml - modulo di inserimento e modifica di una prenotazione
   (UC10, UC13, IU3.1, IU3.2, IU3.3).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
   Stesso schema dei moduli delle tavole A.2 e A.3. La scheda è mostrata in una finestra
   modale creata da ModuloPrenotazioneController.
+  Docente e orari sono elenchi modificabili: il docente si cerca scrivendo, gli orari si
+  scrivono senza i due punti o si scelgono tra quelli proposti (InserimentoRapido).
 -->
 
 <?import javafx.scene.control.Button?>
@@ -84,8 +86,8 @@
                     <Label text="Docente" styleClass="etichetta-modulo"/>
                     <Label text=" *" styleClass="asterisco"/>
                 </HBox>
-                <ComboBox fx:id="docente" styleClass="campo-modulo" maxWidth="Infinity" promptText="Scegli un docente"
-                          visibleRowCount="8"/>
+                <ComboBox fx:id="docente" styleClass="campo-modulo" maxWidth="Infinity" editable="true"
+                          promptText="Scrivi o scegli un docente" visibleRowCount="8"/>
                 <Label fx:id="erroreDocente" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
             </VBox>
         </GridPane>
@@ -134,7 +136,8 @@
                     <Label text="Ora di inizio" styleClass="etichetta-modulo"/>
                     <Label text=" *" styleClass="asterisco"/>
                 </HBox>
-                <TextField fx:id="oraInizio" styleClass="campo" promptText="es. 09:00"/>
+                <ComboBox fx:id="oraInizio" styleClass="campo-modulo, campo-ora" maxWidth="Infinity" editable="true"
+                          promptText="es. 09:00" visibleRowCount="8"/>
                 <Label fx:id="erroreOraInizio" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
             </VBox>
             <VBox spacing="6" GridPane.columnIndex="2" minWidth="0">
@@ -142,7 +145,8 @@
                     <Label text="Ora di fine" styleClass="etichetta-modulo"/>
                     <Label text=" *" styleClass="asterisco"/>
                 </HBox>
-                <TextField fx:id="oraFine" styleClass="campo" promptText="es. 11:00"/>
+                <ComboBox fx:id="oraFine" styleClass="campo-modulo, campo-ora" maxWidth="Infinity" editable="true"
+                          promptText="es. 11:00" visibleRowCount="8"/>
                 <Label fx:id="erroreOraFine" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
             </VBox>
         </GridPane>

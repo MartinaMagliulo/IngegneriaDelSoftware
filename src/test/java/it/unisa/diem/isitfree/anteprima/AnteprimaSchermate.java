@@ -3,7 +3,7 @@
  * @brief Definisce la classe AnteprimaSchermate, che salva le anteprime PNG delle schermate.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.0
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.anteprima;
 
@@ -793,12 +793,20 @@ public final class AnteprimaSchermate {
     /**
      * @brief Scrive in un campo di testo privato di un controller.
      *
+     * Per un elenco modificabile (gli orari) scrive nel suo campo di testo,
+     * come farebbe l'Operatore.
+     *
      * @param[in] controller Controller.
      * @param[in] nome Nome del campo.
      * @param[in] testo Testo da scrivere.
      */
     private static void scrivi(Object controller, String nome, String testo) {
-        ((TextInputControl) campo(controller, nome)).setText(testo);
+        Object campo = campo(controller, nome);
+        if (campo instanceof ComboBox) {
+            ((ComboBox<?>) campo).getEditor().setText(testo);
+        } else {
+            ((TextInputControl) campo).setText(testo);
+        }
     }
 
     /**

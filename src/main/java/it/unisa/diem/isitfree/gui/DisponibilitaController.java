@@ -3,7 +3,7 @@
  * @brief Definisce la classe DisponibilitaController.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -31,6 +31,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
@@ -148,15 +149,15 @@ public class DisponibilitaController {
     /** @brief Errore della data. */
     @FXML
     private Label erroreData;
-    /** @brief Ora di inizio. */
+    /** @brief Ora di inizio: si scrive (es. "9", "930") o si sceglie tra gli orari proposti. */
     @FXML
-    private TextField oraInizio;
+    private ComboBox<String> oraInizio;
     /** @brief Errore dell'ora di inizio. */
     @FXML
     private Label erroreOraInizio;
-    /** @brief Ora di fine. */
+    /** @brief Ora di fine: proposta dopo l'inizio, si scrive o si sceglie tra gli orari successivi. */
     @FXML
-    private TextField oraFine;
+    private ComboBox<String> oraFine;
     /** @brief Errore dell'ora di fine. */
     @FXML
     private Label erroreOraFine;
@@ -222,13 +223,18 @@ public class DisponibilitaController {
     private Button prenota;
 
     /**
-     * @brief Prepara caselle delle dotazioni, selettore di data e tabella dei risultati.
+     * @brief Prepara caselle delle dotazioni, selettore di data, orari e tabella dei risultati.
+     *
+     * Data e orari si scrivono come nel modulo di prenotazione
+     * (InserimentoRapido): senza separatori, con l'ora di fine proposta
+     * dopo l'ora di inizio.
      *
      * È chiamato da JavaFX dopo il caricamento del file FXML.
      */
     @FXML
     private void initialize() {
         Dialoghi.impostaData(data);
+        InserimentoRapido.guidaOrari(oraInizio, oraFine);
         Dialoghi.arrotonda(riquadroRisultati, 8);
         for (Dotazione dotazione : Dotazione.values()) {
             dotazioni.getChildren().add(creaCasella(dotazione));
@@ -346,8 +352,8 @@ public class DisponibilitaController {
     void apri() {
         data.setValue(null);
         data.getEditor().clear();
-        oraInizio.clear();
-        oraFine.clear();
+        InserimentoRapido.scriviOra(oraInizio, null);
+        InserimentoRapido.scriviOra(oraFine, null);
         capienza.clear();
         for (CheckBox casella : caselle.values()) {
             casella.setSelected(false);
@@ -455,13 +461,16 @@ public class DisponibilitaController {
     /**
      * @brief Legge un orario da un campo e registra il motivo se il testo non è un orario.
      *
-     * @param[in] campo Campo da leggere.
+     * Un orario scritto in fretta (es. "9" o "930") è prima completato nel
+     * campo (InserimentoRapido#testoOra(ComboBox)).
+     *
+     * @param[in,out] campo Campo da leggere.
      * @param[in] nome Nome del campo.
      * @param[in,out] errori Errori di conversione.
      * @return L'orario, oppure `null` se il campo è vuoto o non valido.
      */
-    private static LocalTime leggiOra(TextField campo, String nome, Map<String, String> errori) {
-        String testo = campo.getText();
+    private static LocalTime leggiOra(ComboBox<String> campo, String nome, Map<String, String> errori) {
+        String testo = InserimentoRapido.testoOra(campo);
         if (testo == null || testo.trim().isEmpty()) {
             return null;
         }

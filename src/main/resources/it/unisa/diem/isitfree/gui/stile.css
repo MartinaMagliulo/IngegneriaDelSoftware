@@ -3,7 +3,7 @@
  * @brief Foglio di stile dell'interfaccia grafica di IsItFree? (stile "SaaS" approvato dal gruppo).
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.2
+ * @version 1.3
  *
  * Colori e misure sono quelli delle tavole approvate (CONTESTO-DESIGN-UI.md):
  * testo #171717, secondario #6B6B6B, bordi #E5E5E5, menu e barre #FAFAFA,
@@ -1091,14 +1091,38 @@
     -fx-text-fill: #171717;
 }
 
-.date-picker.campo-modulo .text-field,
-.date-picker.campo-modulo .text-field:focused {
+/* Campo di testo del selettore di data e degli elenchi modificabili (docente, orari). */
+.combo-box-base.campo-modulo .text-field,
+.combo-box-base.campo-modulo .text-field:focused {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-border-color: transparent;
     -fx-padding: 0 12 0 12;
     -fx-font-size: 14px;
+    -fx-text-fill: #171717;
     -fx-prompt-text-fill: #A3A3A3;
+    -fx-highlight-fill: #C9D5EA;
+    -fx-highlight-text-fill: #171717;
+}
+
+/* Elenchi degli orari: un orologio al posto della freccia, come il calendario della data. */
+.combo-box.campo-ora > .arrow-button > .arrow {
+    -fx-shape: "M8 1A7 7 0 1 0 8 15A7 7 0 1 0 8 1ZM8 2.5A5.5 5.5 0 1 1 8 13.5A5.5 5.5 0 1 1 8 2.5ZM7.25 4.5H8.75V7.25H11.5V8.75H7.25Z";
+    -fx-scale-shape: true;
+    -fx-padding: 7;
+}
+
+/* Durata accanto agli orari di fine proposti (es. "2 h"). */
+.durata-proposta {
+    -fx-text-fill: #737373;
+    -fx-font-size: 12px;
+}
+
+/* Elenco con ricerca senza voci che corrispondono al testo scritto. */
+.nessuna-corrispondenza {
+    -fx-text-fill: #6B6B6B;
+    -fx-font-size: 13px;
+    -fx-padding: 8 10 8 10;
 }
 
 .date-picker .arrow-button {
@@ -1114,33 +1138,120 @@
     -fx-padding: 7;
 }
 
+/*
+ * Calendario del selettore di data: celle arrotondate senza griglia, tutte
+ * della stessa misura, con intestazioni Lun–Dom centrate sulle colonne. I
+ * giorni del mese precedente e del successivo sono grigi; oggi ha il contorno
+ * blu, il giorno scelto il fondo blu; il passaggio del mouse e il fuoco da
+ * tastiera schiariscono la cella. I numeri della settimana sono tolti da
+ * Dialoghi.impostaData().
+ */
 .date-picker-popup {
     -fx-background-color: #FFFFFF;
+    -fx-background-insets: 0;
     -fx-background-radius: 8;
     -fx-border-color: #E5E5E5;
     -fx-border-radius: 8;
+    -fx-padding: 8 10 10 10;
     -fx-effect: dropshadow(gaussian, rgba(23, 23, 23, 0.12), 24, 0, 0, 8);
 }
 
-.date-picker-popup .month-year-pane {
-    -fx-background-color: #FFFFFF;
-}
-
-.date-picker-popup .date-cell {
+.date-picker-popup > .month-year-pane {
     -fx-background-color: transparent;
-    -fx-text-fill: #171717;
+    -fx-background-insets: 0;
+    -fx-padding: 0 0 8 0;
+}
+
+.date-picker-popup > * > .spinner {
+    -fx-spacing: 2;
+}
+
+.date-picker-popup > * > .spinner > .button {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
     -fx-background-radius: 6;
+    -fx-padding: 7 9 7 9;
+    -fx-cursor: hand;
 }
 
-.date-picker-popup .date-cell:hover,
-.date-picker-popup .selected {
+.date-picker-popup > * > .spinner > .button:hover {
+    -fx-background-color: #F5F5F5;
+}
+
+.date-picker-popup > * > .spinner > .button > .left-arrow,
+.date-picker-popup > * > .spinner > .button > .right-arrow {
+    -fx-background-color: #737373;
+}
+
+.date-picker-popup > * > .spinner > .spinner-label {
+    -fx-font-family: "Segoe UI Semibold";
+    -fx-font-size: 14px;
+    -fx-text-fill: #171717;
+}
+
+.date-picker-popup > * > .calendar-grid {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-hgap: 2;
+    -fx-vgap: 2;
+}
+
+.date-picker-popup > * > .date-cell {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-alignment: center;
+    -fx-min-width: 36; -fx-pref-width: 36; -fx-max-width: 36;
+    -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32;
+    -fx-padding: 0;
+    -fx-font-size: 13px;
+    -fx-text-fill: #171717;
+}
+
+.date-picker-popup > * > .day-name-cell {
+    -fx-min-height: 24; -fx-pref-height: 24; -fx-max-height: 24;
+    -fx-font-size: 12px;
+    -fx-font-family: "Segoe UI Semibold";
+    -fx-text-fill: #737373;
+}
+
+.date-picker-popup > * > .day-cell {
+    -fx-cursor: hand;
+}
+
+.date-picker-popup > * > .previous-month,
+.date-picker-popup > * > .next-month {
+    -fx-text-fill: #A3A3A3;
+}
+
+.date-picker-popup > * > .day-cell:hover,
+.date-picker-popup > * > .day-cell:focused {
+    -fx-background-color: #EEF2F8;
+}
+
+.date-picker-popup > * > .today {
+    -fx-background-color: #13254A, #FFFFFF;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 6, 5;
+    -fx-text-fill: #13254A;
+    -fx-font-family: "Segoe UI Semibold";
+}
+
+.date-picker-popup > * > .today:hover,
+.date-picker-popup > * > .today:focused {
+    -fx-background-color: #13254A, #EEF2F8;
+}
+
+.date-picker-popup > * > .selected,
+.date-picker-popup > * > .selected:hover,
+.date-picker-popup > * > .selected:focused,
+.date-picker-popup > * > .today.selected {
     -fx-background-color: #13254A;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
     -fx-text-fill: #FFFFFF;
-}
-
-.date-picker-popup .today {
-    -fx-border-color: #13254A;
-    -fx-border-radius: 6;
 }
 
 .check-box {

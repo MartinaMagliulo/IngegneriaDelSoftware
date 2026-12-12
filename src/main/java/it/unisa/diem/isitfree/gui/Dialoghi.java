@@ -3,7 +3,7 @@
  * @brief Definisce la classe di utilità Dialoghi.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.2
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -1224,11 +1224,17 @@ public final class Dialoghi {
     /**
      * @brief Imposta un selettore di data perché scriva e legga le date nel formato gg/mm/aaaa (IU1.9).
      *
+     * Le barre della data si scrivono da sole mentre l'Operatore digita
+     * (InserimentoRapido#guidaData(DatePicker)). Il calendario non mostra la
+     * colonna dei numeri della settimana, che la lingua italiana attiverebbe.
+     *
      * @pre `selettore != null`
      *
      * @param[in,out] selettore Selettore da impostare.
      */
     static void impostaData(DatePicker selettore) {
+        selettore.setShowWeekNumbers(false);
+        InserimentoRapido.guidaData(selettore);
         selettore.setConverter(new StringConverter<LocalDate>() {
             @Override
             public String toString(LocalDate data) {

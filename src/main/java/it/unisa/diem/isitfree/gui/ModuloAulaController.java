@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javafx.application.Platform;
 import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -389,7 +390,8 @@ public class ModuloAulaController {
                 chiudi(aula);
                 Dialoghi.avviso(MODIFICHE_SALVATE, aula.getCodice() + PUNTO + aula.getNome() + AGGIORNATA);
                 if (avviso.isPresent()) {
-                    proponiAvviso(avviso.get());
+                    AvvisoStrumentazione proposta = avviso.get();
+                    Platform.runLater(() -> proponiAvviso(proposta));
                 }
             }
         } catch (DatiNonValidiException e) {

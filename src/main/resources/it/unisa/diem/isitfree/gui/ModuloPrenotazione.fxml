@@ -151,6 +151,9 @@
             </VBox>
         </GridPane>
 
+        <Label styleClass="aiuto-campo" wrapText="true"
+               text="Orario consentito: 08:00–22:00 (inizio entro le 21:00, durata minima 1 ora)."/>
+
         <!-- Ricorrenza settimanale (IU3.2), solo per una nuova prenotazione -->
         <VBox fx:id="sezioneRicorrenza" spacing="12">
             <HBox fx:id="opzioneRicorrenza" styleClass="casella-dotazione, opzione-ricorrenza">

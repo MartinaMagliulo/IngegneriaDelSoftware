@@ -159,6 +159,9 @@ public class ModuloPrenotazioneController {
     /** @brief Testo dell'elenco dei docenti quando nessuno corrisponde a quanto scritto. */
     private static final String NESSUN_DOCENTE = "Nessun docente trovato";
 
+    /** @brief Giorno feriale usato solo per controllare gli altri campi quando l'intervallo non è valido. */
+    private static final LocalDate DATA_DI_PROVA = LocalDate.of(2026, 12, 14);
+
     /** @brief Ora di inizio usata solo per controllare gli altri campi quando l'intervallo non è valido. */
     private static final LocalTime INIZIO_DI_PROVA = LocalTime.of(8, 0);
 
@@ -694,7 +697,7 @@ public class ModuloPrenotazioneController {
      */
     private Map<String, String> controllaAltriCampi() {
         try {
-            Intervallo prova = new Intervallo(LocalDate.now(), INIZIO_DI_PROVA, FINE_DI_PROVA);
+            Intervallo prova = new Intervallo(DATA_DI_PROVA, INIZIO_DI_PROVA, FINE_DI_PROVA);
             new Prenotazione(aula.getValue(), docente.getValue(), tipo.getValue(), denominazione.getText(), prova, null);
             return Collections.emptyMap();
         } catch (DatiNonValidiException e) {

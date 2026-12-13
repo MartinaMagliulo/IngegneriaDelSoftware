@@ -507,7 +507,7 @@ public class PrenotazioneTest {
     @Test
     public void testCompareToDataDiversa() throws DatiNonValidiException {
         Prenotazione primaData = prenota(altraAula, altroDocente,
-                new Intervallo(data.minusDays(1), LocalTime.of(18, 0), LocalTime.of(19, 0)));
+                new Intervallo(data.minusDays(1), LocalTime.of(17, 0), LocalTime.of(18, 30)));
         assertTrue(primaData.compareTo(prenotazione) < 0);
         assertTrue(prenotazione.compareTo(primaData) > 0);
     }
@@ -524,7 +524,7 @@ public class PrenotazioneTest {
      */
     @Test
     public void testCompareToOraInizioDiversa() throws DatiNonValidiException {
-        Prenotazione primaOra = prenota(altraAula, altroDocente, intervalloDelGiorno("08:59", "09:30"));
+        Prenotazione primaOra = prenota(altraAula, altroDocente, intervalloDelGiorno("08:59", "10:00"));
         assertTrue(primaOra.compareTo(prenotazione) < 0);
         assertTrue(prenotazione.compareTo(primaOra) > 0);
     }

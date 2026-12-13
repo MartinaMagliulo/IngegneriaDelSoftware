@@ -163,7 +163,7 @@ final class InserimentoRapido {
     static final LocalTime ULTIMA_PROPOSTA = LocalTime.of(21, 0);
 
     /** @brief Ultimo orario proposto per la fine. */
-    static final LocalTime ULTIMA_FINE = LocalTime.of(23, 30);
+    static final LocalTime ULTIMA_FINE = LocalTime.of(22, 0);
 
     /** @brief Distanza tra due orari proposti e passo delle frecce sui minuti. */
     static final int PASSO_MINUTI = 30;
@@ -426,8 +426,9 @@ final class InserimentoRapido {
      */
     static List<String> proposteFine(LocalTime inizio) {
         LocalTime partenza = inizio != null ? inizio : PRIMA_PROPOSTA;
+        int primoPasso = inizio != null ? MINUTI_ORA : PASSO_MINUTI;
         List<String> orari = new ArrayList<>();
-        for (int minuti = PASSO_MINUTI; minuti < 24 * MINUTI_ORA; minuti += PASSO_MINUTI) {
+        for (int minuti = primoPasso; minuti < 24 * MINUTI_ORA; minuti += PASSO_MINUTI) {
             LocalTime t = partenza.plusMinutes(minuti);
             if (!t.isAfter(partenza) || t.isAfter(ULTIMA_FINE)) {
                 break;
@@ -625,7 +626,13 @@ final class InserimentoRapido {
             return null;
         }
         LocalTime proposta = inizio.plus(durata);
-        return proposta.isAfter(inizio) ? proposta : null;
+        if (!proposta.isAfter(inizio)) {
+            return null;
+        }
+        if (proposta.isAfter(ULTIMA_FINE) && !inizio.isAfter(ULTIMA_PROPOSTA)) {
+            return ULTIMA_FINE;
+        }
+        return proposta;
     }
 
     /**

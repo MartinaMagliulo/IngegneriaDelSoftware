@@ -74,19 +74,19 @@ public class IntervalloTest {
     }
 
     /**
-     * @brief UTC6.2 Test Intervallo – Durata di un minuto (valore limite valido).
+     * @brief UTC6.2 Test Intervallo – Durata minima di un'ora (valore limite valido).
      *
      * @par Test items
      * class Intervallo: costruttore, getOraFine
      * @par Input
-     * 9:00-9:01.
+     * 9:00-10:00.
      * @par Oracle
      * intervallo creato.
      */
     @Test
-    public void testCostruttoreDurataUnMinuto() throws DatiNonValidiException {
-        Intervallo breve = intervalloDelGiorno("09:00", "09:01");
-        assertEquals(LocalTime.of(9, 1), breve.getOraFine());
+    public void testCostruttoreDurataMinimaUnOra() throws DatiNonValidiException {
+        Intervallo breve = intervalloDelGiorno("09:00", "10:00");
+        assertEquals(LocalTime.of(10, 0), breve.getOraFine());
     }
 
     /**
@@ -241,7 +241,7 @@ public class IntervalloTest {
     @Test
     public void testSiSovrapponeIntervalliContigui() throws DatiNonValidiException {
         Intervallo dopo = intervalloDelGiorno("11:00", "13:00");
-        Intervallo prima = intervalloDelGiorno("07:00", "09:00");
+        Intervallo prima = intervalloDelGiorno("08:00", "09:00");
         assertFalse(intervallo.siSovrappone(dopo));
         assertFalse(dopo.siSovrappone(intervallo));
         assertFalse(intervallo.siSovrappone(prima));
@@ -294,7 +294,7 @@ public class IntervalloTest {
      */
     @Test
     public void testSiSovrapponeIntervalloContenuto() throws DatiNonValidiException {
-        Intervallo interno = intervalloDelGiorno("09:30", "10:00");
+        Intervallo interno = intervalloDelGiorno("09:30", "10:30");
         assertTrue(intervallo.siSovrappone(interno));
         assertTrue(interno.siSovrappone(intervallo));
     }
@@ -493,5 +493,68 @@ public class IntervalloTest {
     public void testEqualsNullEAltraClasse() {
         assertFalse(intervallo.equals(null));
         assertFalse(intervallo.equals("14/12/2026 09:00-11:00"));
+    }
+
+    /**
+     * @brief UTC6.27 Test Intervallo – Durata inferiore a un'ora rifiutata.
+     */
+    @Test
+    public void testCostruttoreDurataInferioreAdUnOra() {
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> intervalloDelGiorno("09:00", "09:59"));
+        assertTrue(e.getErrori().containsKey("oraFine"));
+    }
+
+    /**
+     * @brief UTC6.28 Test Intervallo – Sabato e domenica consentiti.
+     */
+    @Test
+    public void testCostruttoreSabatoEDomenicaConsentiti() throws DatiNonValidiException {
+        LocalDate sabato = LocalDate.of(2026, 12, 19);
+        LocalDate domenica = LocalDate.of(2026, 12, 20);
+        assertEquals(sabato, new Intervallo(sabato, nove, undici).getData());
+        assertEquals(domenica, new Intervallo(domenica, nove, undici).getData());
+    }
+
+    /**
+     * @brief UTC6.29 Test Intervallo – Ora di inizio prima delle 08:00 rifiutata.
+     */
+    @Test
+    public void testCostruttoreOraInizioPrimaDelleOtto() {
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> intervalloDelGiorno("07:59", "09:00"));
+        assertTrue(e.getErrori().containsKey("oraInizio"));
+    }
+
+    /**
+     * @brief UTC6.30 Test Intervallo – Ora di inizio dopo le 21:00 rifiutata.
+     */
+    @Test
+    public void testCostruttoreOraInizioOltreLimite() {
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> intervalloDelGiorno("21:01", "22:00"));
+        assertTrue(e.getErrori().containsKey("oraInizio"));
+    }
+
+    /**
+     * @brief UTC6.31 Test Intervallo – Ora di fine dopo le 22:00 rifiutata.
+     */
+    @Test
+    public void testCostruttoreOraFineOltreLimite() {
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> intervalloDelGiorno("20:30", "22:01"));
+        assertTrue(e.getErrori().containsKey("oraFine"));
+    }
+
+    /**
+     * @brief UTC6.32 Test Intervallo – Estremi consentiti (08:00-09:00 e 21:00-22:00).
+     */
+    @Test
+    public void testCostruttoreEstremiConsentiti() throws DatiNonValidiException {
+        LocalDate sabato = LocalDate.of(2026, 12, 19);
+        Intervallo apertura = new Intervallo(data, LocalTime.of(8, 0), LocalTime.of(9, 0));
+        Intervallo chiusura = new Intervallo(sabato, LocalTime.of(21, 0), LocalTime.of(22, 0));
+        assertEquals(LocalTime.of(8, 0), apertura.getOraInizio());
+        assertEquals(LocalTime.of(22, 0), chiusura.getOraFine());
     }
 }

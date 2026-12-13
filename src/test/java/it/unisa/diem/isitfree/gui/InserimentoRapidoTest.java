@@ -322,9 +322,9 @@ public class InserimentoRapidoTest {
         assertEquals("08:30", inizio.get(1));
         assertEquals("21:00", inizio.get(inizio.size() - 1));
         List<String> fine = InserimentoRapido.proposteFine(LocalTime.of(9, 0));
-        assertEquals("09:30", fine.get(0));
-        assertEquals("23:30", fine.get(fine.size() - 1));
-        assertTrue(InserimentoRapido.proposteFine(LocalTime.of(23, 30)).isEmpty());
+        assertEquals("10:00", fine.get(0));
+        assertEquals("22:00", fine.get(fine.size() - 1));
+        assertTrue(InserimentoRapido.proposteFine(LocalTime.of(22, 0)).isEmpty());
         assertEquals("08:30", InserimentoRapido.proposteFine(null).get(0));
     }
 

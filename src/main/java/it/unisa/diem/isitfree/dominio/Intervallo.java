@@ -7,6 +7,7 @@
  */
 package it.unisa.diem.isitfree.dominio;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -18,7 +19,8 @@ import java.util.Objects;
  * @brief Data e fascia oraria di una prenotazione o di una ricerca di disponibilità.
  *
  * Raccoglie i tre valori che viaggiano sempre insieme (data, ora di inizio,
- * ora di fine) e le regole che li riguardano: validità (FI3.6),
+ * ora di fine) e le regole che li riguardano: validità (FI3.6), fasce orarie
+ * consentite (08:00–22:00, inizio entro le 21:00, durata minima 1 ora),
  * sovrapposizione (FI3.14) e confronto con un istante (FI3.13, FI4.11, FI6.7).
  * Un intervallo inizia e finisce nella stessa giornata (ED3.1).
  *
@@ -26,12 +28,26 @@ import java.util.Objects;
  * ottenere lo stesso orario in un'altra data si usa conData().
  *
  * @invariant `data`, `oraInizio` e `oraFine` non sono `null` (FI3.16).
- * @invariant `oraFine` è successiva a `oraInizio` (FI3.6).
+ * @invariant `oraInizio` è compresa tra le 08:00 e le 21:00 inclusi.
+ * @invariant `oraFine` è successiva a `oraInizio`, non oltre le 22:00, e la
+ *            durata è di almeno 60 minuti (FI3.6).
  * @see Prenotazione#getIntervallo()
  * @see Settimana
  * @see DatiNonValidiException
  */
 public final class Intervallo {
+
+    /** @brief Prima ora di inizio consentita per una prenotazione. */
+    public static final LocalTime ORA_MINIMA_INIZIO = LocalTime.of(8, 0);
+
+    /** @brief Ultima ora di inizio consentita per una prenotazione. */
+    public static final LocalTime ORA_MASSIMA_INIZIO = LocalTime.of(21, 0);
+
+    /** @brief Ultima ora di fine consentita per una prenotazione. */
+    public static final LocalTime ORA_MASSIMA_FINE = LocalTime.of(22, 0);
+
+    /** @brief Durata minima consentita di una prenotazione, in minuti. */
+    public static final long DURATA_MINIMA_MINUTI = 60;
 
     /** @brief Nome del campo data nelle segnalazioni di errore. */
     private static final String CAMPO_DATA = "data";
@@ -45,9 +61,25 @@ public final class Intervallo {
     /** @brief Motivo di errore per un valore mancante. */
     private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
 
+    /** @brief Motivo di errore per un'ora di inizio precedente alle 08:00. */
+    private static final String MOTIVO_INIZIO_PRIMA_DELLE_OTTO =
+            "non può essere precedente alle 08:00";
+
+    /** @brief Motivo di errore per un'ora di inizio successiva alle 21:00. */
+    private static final String MOTIVO_INIZIO_OLTRE_LIMITE =
+            "non può essere successiva alle 21:00";
+
     /** @brief Motivo di errore per un'ora di fine non successiva all'inizio. */
     private static final String MOTIVO_FINE_NON_SUCCESSIVA =
             "deve essere successiva all'ora di inizio";
+
+    /** @brief Motivo di errore per un'ora di fine successiva alle 22:00. */
+    private static final String MOTIVO_FINE_OLTRE_LIMITE =
+            "non può essere successiva alle 22:00";
+
+    /** @brief Motivo di errore per una durata inferiore a un'ora. */
+    private static final String MOTIVO_DURATA_MINIMA =
+            "la durata minima dell'attività è di 1 ora";
 
     private final LocalDate data;
     private final LocalTime oraInizio;
@@ -76,11 +108,20 @@ public final class Intervallo {
         }
         if (oraInizio == null) {
             errori.put(CAMPO_ORA_INIZIO, MOTIVO_OBBLIGATORIO);
+        } else if (oraInizio.isBefore(ORA_MINIMA_INIZIO)) {
+            errori.put(CAMPO_ORA_INIZIO, MOTIVO_INIZIO_PRIMA_DELLE_OTTO);
+        } else if (oraInizio.isAfter(ORA_MASSIMA_INIZIO)) {
+            errori.put(CAMPO_ORA_INIZIO, MOTIVO_INIZIO_OLTRE_LIMITE);
         }
         if (oraFine == null) {
             errori.put(CAMPO_ORA_FINE, MOTIVO_OBBLIGATORIO);
         } else if (oraInizio != null && !oraFine.isAfter(oraInizio)) {
             errori.put(CAMPO_ORA_FINE, MOTIVO_FINE_NON_SUCCESSIVA);
+        } else if (oraFine.isAfter(ORA_MASSIMA_FINE)) {
+            errori.put(CAMPO_ORA_FINE, MOTIVO_FINE_OLTRE_LIMITE);
+        } else if (oraInizio != null
+                && Duration.between(oraInizio, oraFine).toMinutes() < DURATA_MINIMA_MINUTI) {
+            errori.put(CAMPO_ORA_FINE, MOTIVO_DURATA_MINIMA);
         }
         if (!errori.isEmpty()) {
             throw new DatiNonValidiException(errori);

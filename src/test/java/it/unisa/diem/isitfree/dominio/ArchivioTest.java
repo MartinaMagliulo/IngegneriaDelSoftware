@@ -865,7 +865,7 @@ public class ArchivioTest {
     @Test
     public void testAuleLibereIntervalloContiguo() throws DatiNonValidiException {
         assertEquals(archivio.getAule(), archivio.auleLibere(intervallo(lunedi, "11:00", "13:00")));
-        assertEquals(Arrays.asList(a1, b2, c3), archivio.auleLibere(intervallo(lunedi, "07:00", "09:00")));
+        assertEquals(Arrays.asList(a1, b2, c3), archivio.auleLibere(intervallo(lunedi, "08:00", "09:00")));
     }
 
     /**
@@ -1036,7 +1036,7 @@ public class ArchivioTest {
     public void testAggiungiPrenotazioniConflittoNellaLista() throws DatiNonValidiException {
         Prenotazione prima = prenota(c3, verdi, lunedi, "09:00", "11:00");
         Prenotazione seconda = prenota(c3, rossi, lunedi, "11:00", "12:00");
-        Prenotazione sovrapposta = prenota(c3, verdi, lunedi, "10:59", "11:30");
+        Prenotazione sovrapposta = prenota(c3, verdi, lunedi, "10:59", "12:00");
         assertThrows(IllegalArgumentException.class,
             () -> archivio.aggiungiPrenotazioni(Arrays.asList(prima, seconda, sovrapposta)));
         assertEquals(Arrays.asList(p1, p2, p3), archivio.getPrenotazioni());

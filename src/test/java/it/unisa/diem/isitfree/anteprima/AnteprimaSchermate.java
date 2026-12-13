@@ -691,7 +691,7 @@ public final class AnteprimaSchermate {
             salva("35-prenotazione-aggiunta");
             fx(AnteprimaSchermate::togliAvvisi);
         });
-        passo("39-nuova-strumentazione-inviata", () -> {
+        passo("39-avviso-nuova-strumentazione", () -> {
             fx(() -> {
                 principale.mostraAule();
                 seleziona(tabella(aule()), aula("E1-101"));
@@ -704,8 +704,11 @@ public final class AnteprimaSchermate {
                 modulo.onConferma();
             });
             pausa();
+            salvaModale("39-avviso-nuova-strumentazione", false);
+            fx(() -> ((Button) modaleInCima().getScene().getRoot().lookup(".bottone-primario")).fire());
             pausa();
-            salva("39-nuova-strumentazione-inviata");
+            pausa();
+            salva("39b-nuova-strumentazione-inviata");
             fx(AnteprimaSchermate::togliAvvisi);
         });
         passo("40-docente-eliminato", () -> {
@@ -716,6 +719,9 @@ public final class AnteprimaSchermate {
             apri(docenti()::onElimina);
             fx(() -> ((Button) modaleInCima().getScene().getRoot().lookup(PULSANTE_DISTRUTTIVO)).fire());
             pausa();
+            pausa();
+            salvaModale("40a-conferma-docente-senza-prenotazioni", false);
+            fx(() -> ((Button) modaleInCima().getScene().getRoot().lookup(PULSANTE_DISTRUTTIVO)).fire());
             pausa();
             salva("40-docente-eliminato");
             fx(AnteprimaSchermate::togliAvvisi);

@@ -34,7 +34,7 @@ L'applicazione è progettata per un utilizzo **monoutente** su singolo dipartime
 ### 2. Gestione dei Docenti
 - Inserimento di docenti con **e-mail istituzionale univoca** (validata nel formato), nome e cognome.
 - Modifica di nome e cognome (l'e-mail identificativa resta non modificabile).
-- Cancellazione di un docente, bloccata se risultano prenotazioni associate (passate o future): l'avviso mostra la tabella delle sue prenotazioni e un pulsante che le elimina tutte con un clic e poi completa l'eliminazione del docente.
+- Cancellazione di un docente, bloccata se risultano prenotazioni associate (passate o future): l'avviso mostra la tabella delle sue prenotazioni e un pulsante che le elimina tutte con un clic, per poi aprire la schermata di conferma dell'eliminazione del docente.
 - Visualizzazione dell'elenco ordinato per cognome e nome, con ricerca combinata per cognome, nome ed e-mail.
 
 ### 3. Ricerca di Aule Disponibili
@@ -57,7 +57,7 @@ L'applicazione è progettata per un utilizzo **monoutente** su singolo dipartime
 - **Caricamento all'avvio e salvataggio transazionale**: all'apertura l'archivio viene caricato in memoria da PostgreSQL; ogni modifica viene prima salvata su database in transazione (tutto o nulla) e solo dopo applicata in memoria. In caso di errore DB, lo stato in memoria resta invariato.
 - **Conferme e avvisi automatici ai docenti**: invio automatico di un'e-mail al docente responsabile dopo inserimento, modifica (avvisando anche il docente precedente in caso di cambio assegnazione) o cancellazione (escludendo le prenotazioni già iniziate/passate). Per inserimento o cancellazione di più occorrenze di una serie viene inviata un'unica e-mail riepilogativa.
 - **Avviso di perdita di strumentazione**: se la modifica di un'aula rimuove una o più dotazioni mentre esistono prenotazioni future, il sistema mostra i docenti interessati e consente all'Operatore di inviare loro un avviso via e-mail.
-- **Avviso di nuova strumentazione**: se la modifica di un'aula aggiunge una o più dotazioni mentre esistono prenotazioni future, i docenti interessati ricevono automaticamente un'e-mail con le dotazioni aggiunte e le proprie prenotazioni.
+- **Avviso di nuova strumentazione**: se la modifica di un'aula aggiunge una o più dotazioni mentre esistono prenotazioni future, il sistema mostra i docenti interessati e consente all'Operatore di scegliere se inviare loro un avviso via e-mail con le dotazioni aggiunte e le proprie prenotazioni.
 - **Gestione non bloccante degli errori SMTP** (timeout di 10 secondi): un eventuale mancato invio non annulla l'operazione salvata nel database, ma segnala all'Operatore gli indirizzi non raggiunti.
 
 ---

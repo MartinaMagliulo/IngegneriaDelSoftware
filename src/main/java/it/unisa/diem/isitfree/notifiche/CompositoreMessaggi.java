@@ -3,7 +3,7 @@
  * @brief Definisce la classe CompositoreMessaggi.
  * @author Daniele Iannone
  * @date 13 dicembre 2026
- * @version 1.2
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -315,7 +315,7 @@ public class CompositoreMessaggi {
         Aula aula = avviso.getAula();
         StringBuilder rimosse = new StringBuilder(
                 String.format(INTRO_PERDITA_STRUMENTAZIONE, descrizione(aula)));
-        for (Dotazione dotazione : avviso.getDotazioniRimosse()) {
+        for (Dotazione dotazione : avviso.getDotazioni()) {
             rimosse.append(A_CAPO).append(String.format(VOCE, dotazione.getEtichetta()));
         }
         String future = TITOLO_PRENOTAZIONI_FUTURE + A_CAPO
@@ -326,32 +326,32 @@ public class CompositoreMessaggi {
     }
 
     /**
-     * @brief Scrive l'e-mail che avvisa un docente della nuova strumentazione di un'aula (FI6.16).
+     * @brief Scrive l'e-mail che avvisa un docente della nuova strumentazione di un'aula (UC18, FI6.16).
      *
      * Il corpo riporta l'aula, le dotazioni aggiunte e l'elenco delle
      * prenotazioni future del docente in quell'aula.
      *
-     * @pre `aula != null && docente != null`; `aggiunte` non è vuoto;
-     *      `prenotazioni` non è vuota, sono tutte nell'aula e hanno `docente`
-     *      come responsabile.
+     * @pre `avviso != null && docente != null`
+     * @pre `docente` è presente tra i docenti restituiti da
+     *      `avviso.getDocenti()`.
      *
-     * @param[in] aula Aula modificata, con i dati aggiornati.
-     * @param[in] aggiunte Dotazioni aggiunte all'aula.
-     * @param[in] docente Docente da avvisare.
-     * @param[in] prenotazioni Prenotazioni future del docente nell'aula,
-     *                         nell'ordine in cui devono comparire nel messaggio.
+     * @param[in] avviso Dati della modifica dell'aula, comprese le dotazioni
+     *                   aggiunte e le prenotazioni future interessate.
+     * @param[in] docente Docente da informare della nuova strumentazione.
      * @return Il messaggio indirizzato a `docente`.
-     * @see ServizioNotifiche#notificaNuovaStrumentazione(Aula, Set<Dotazione>, List<Prenotazione>)
+     * @see ServizioNotifiche#inviaAvvisoStrumentazione(AvvisoStrumentazione)
+     * @see AvvisoStrumentazione#prenotazioniDi(Docente)
      * @see #perditaStrumentazione(AvvisoStrumentazione, Docente)
      */
-    public Messaggio nuovaStrumentazione(Aula aula, Set<Dotazione> aggiunte, Docente docente,
-            List<Prenotazione> prenotazioni) {
+    public Messaggio nuovaStrumentazione(AvvisoStrumentazione avviso, Docente docente) {
+        Aula aula = avviso.getAula();
         StringBuilder nuove = new StringBuilder(
                 String.format(INTRO_NUOVA_STRUMENTAZIONE, descrizione(aula)));
-        for (Dotazione dotazione : aggiunte) {
+        for (Dotazione dotazione : avviso.getDotazioni()) {
             nuove.append(A_CAPO).append(String.format(VOCE, dotazione.getEtichetta()));
         }
-        String future = TITOLO_PRENOTAZIONI_FUTURE + A_CAPO + elenco(prenotazioni, this::riga);
+        String future = TITOLO_PRENOTAZIONI_FUTURE + A_CAPO
+                + elenco(avviso.prenotazioniDi(docente), this::riga);
         return new Messaggio(docente.getEmail(),
                 String.format(OGGETTO_NUOVA_STRUMENTAZIONE, aula.getCodice()),
                 corpo(docente, nuove.toString(), future, NOTA_NUOVA_STRUMENTAZIONE));

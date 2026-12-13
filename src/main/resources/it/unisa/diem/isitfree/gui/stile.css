@@ -3,7 +3,7 @@
  * @brief Foglio di stile dell'interfaccia grafica di IsItFree? (stile "SaaS" approvato dal gruppo).
  * @author Martina Magliulo
  * @date 13 dicembre 2026
- * @version 1.5
+ * @version 1.6
  *
  * Colori e misure sono quelli delle tavole approvate (CONTESTO-DESIGN-UI.md):
  * testo #171717, secondario #6B6B6B, bordi #E5E5E5, menu e barre #FAFAFA,
@@ -1426,6 +1426,14 @@
     -fx-stroke: #B54708;
 }
 
+.icona-modale.successo {
+    -fx-background-color: #ECFDF3;
+}
+
+.icona-modale.successo .tratto {
+    -fx-stroke: #15803D;
+}
+
 .titolo-modale {
     -fx-font-size: 18px;
     -fx-font-family: "Segoe UI Semibold";
@@ -1711,6 +1719,19 @@
 
 .chip-dotazione .tratto-dotazione {
     -fx-stroke: #B54708;
+}
+
+.chip-dotazione.aggiunta {
+    -fx-background-color: #ECFDF3;
+    -fx-border-color: #ABEFC6;
+}
+
+.chip-dotazione.aggiunta > .label {
+    -fx-text-fill: #067647;
+}
+
+.chip-dotazione.aggiunta .tratto-dotazione {
+    -fx-stroke: #15803D;
 }
 
 .etichetta-sezione-modale {

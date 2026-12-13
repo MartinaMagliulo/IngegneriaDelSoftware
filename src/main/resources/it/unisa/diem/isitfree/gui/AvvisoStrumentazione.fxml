@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-  AvvisoStrumentazione.fxml - proposta di avviso di perdita di strumentazione (UC16, IU4.3).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  AvvisoStrumentazione.fxml - proposta di avviso di variazione della strumentazione (UC16, UC18, IU4.3).
+  Autore: Martina Magliulo - 13 dicembre 2026 - versione 1.1
   La scheda è mostrata in una finestra modale creata da AvvisoStrumentazioneController.
 -->
 
@@ -20,7 +20,7 @@
       fx:controller="it.unisa.diem.isitfree.gui.AvvisoStrumentazioneController">
 
     <HBox styleClass="intestazione-modale">
-        <StackPane styleClass="icona-modale, attenzione">
+        <StackPane fx:id="iconaContenitore" styleClass="icona-modale, attenzione">
             <StackPane styleClass="icona-18">
                 <SVGPath styleClass="tratto"
                          content="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 7.5l8.5 6 8.5-6"/>
@@ -42,7 +42,7 @@
 
     <VBox styleClass="corpo-modale" spacing="18">
         <VBox spacing="8">
-            <Label text="Strumentazione rimossa" styleClass="etichetta-sezione-modale"/>
+            <Label fx:id="titoloDotazioni" text="Strumentazione rimossa" styleClass="etichetta-sezione-modale"/>
             <FlowPane fx:id="dotazioni" hgap="6" vgap="6"/>
         </VBox>
         <VBox spacing="8">
@@ -57,7 +57,7 @@
                 <SVGPath styleClass="tratto, tratto-primario"
                          content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 11v6M12 7.5h.01"/>
             </StackPane>
-            <Label styleClass="testo-banner" wrapText="true" minWidth="0" HBox.hgrow="ALWAYS"
+            <Label fx:id="notaBanner" styleClass="testo-banner" wrapText="true" minWidth="0" HBox.hgrow="ALWAYS"
                    text="Ogni docente riceverà un'e-mail con la strumentazione rimossa e le sue prenotazioni in quest'aula. Le prenotazioni restano valide."/>
         </HBox>
     </VBox>

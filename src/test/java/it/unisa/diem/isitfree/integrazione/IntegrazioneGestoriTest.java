@@ -584,19 +584,22 @@ public class IntegrazioneGestoriTest {
 
     /**
      * @brief ITC1.10 Test integrazione dei gestori con depositi in memoria – Nuova
-     *        strumentazione in un'aula prenotata (UC2, UC18; FI6.15, FI6.16).
+     *        strumentazione in un'aula prenotata con conferma dell'Operatore (UC2, UC18; FI6.15,
+     *        FI6.16).
      *
      * @par Test items
-     * class GestorePrenotazioni: inserisci; class GestoreAule: modifica; class
-     * EsitoModificaAula: getAvvisoPerdita, getInvioNuovaStrumentazione; class
-     * ServizioNotifiche: notificaNuovaStrumentazione; class CompositoreMessaggi:
-     * nuovaStrumentazione; class Messaggio: getOggetto; class CaricatoreArchivio: carica
+     * class GestorePrenotazioni: inserisci; class GestoreAule: modifica, inviaAvviso; class
+     * EsitoModificaAula: getAvvisoPerdita, getAvvisoNuovaStrumentazione; class
+     * AvvisoStrumentazione: getTipo, getDotazioni, getDocenti; class ServizioNotifiche:
+     * inviaAvvisoStrumentazione; class CompositoreMessaggi: nuovaStrumentazione; class
+     * Messaggio: getOggetto; class CaricatoreArchivio: carica
      * @par Input
      * laboratorio con due prenotazioni future di Rossi e una di Bianchi; si aggiunge la lavagna
-     * interattiva.
+     * interattiva e l'Operatore conferma l'invio dell'avviso.
      * @par Oracle
-     * una sola e-mail per Bianchi e una per Rossi, senza conferma dell'Operatore; nessuna
-     * proposta di avviso; la lavagna è salvata nel deposito.
+     * modifica() non invia e-mail e restituisce la proposta di nuova strumentazione; dopo
+     * inviaAvviso(), una sola e-mail per Bianchi e una per Rossi; la lavagna è salvata nel
+     * deposito.
      *
      * @throws Exception se un'operazione non riesce (il test fallisce).
      */
@@ -615,7 +618,15 @@ public class IntegrazioneGestoriTest {
                         Dotazione.LAVAGNA_INTERATTIVA));
 
         assertFalse(esito.getAvvisoPerdita().isPresent());
-        assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getInvioNuovaStrumentazione().getRaggiunti());
+        assertTrue(esito.getAvvisoNuovaStrumentazione().isPresent());
+        assertEquals(giaInviate, posta.getInviati().size());
+        AvvisoStrumentazione avviso = esito.getAvvisoNuovaStrumentazione().get();
+        assertEquals(AvvisoStrumentazione.Tipo.AGGIUNTA, avviso.getTipo());
+        assertEquals(EnumSet.of(Dotazione.LAVAGNA_INTERATTIVA), avviso.getDotazioni());
+        assertEquals(Arrays.asList(bianchi, rossi), avviso.getDocenti());
+
+        EsitoInvio invio = gestoreAule.inviaAvviso(avviso);
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), invio.getRaggiunti());
         assertEquals(Arrays.asList(BIANCHI, ROSSI),
                 posta.getDestinatari().subList(giaInviate, posta.getDestinatari().size()));
         assertEquals("Avviso: nuova strumentazione nell'aula E1-105", oggettoUltimaEmail());

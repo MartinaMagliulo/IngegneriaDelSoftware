@@ -268,20 +268,18 @@ public class GestoreAuleTest {
      *
      * @par Test items
      * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
-     * getInvioNuovaStrumentazione; class Archivio: trovaAula; class Aula: getNome, getCapienza
+     * getAvvisoNuovaStrumentazione; class Archivio: trovaAula; class Aula: getNome, getCapienza
      * @par Input
      * Aula Magna, nuovo nome e capienza, stessa strumentazione.
      * @par Oracle
-     * nessun avviso proposto ed esito dell'invio vuoto; stesso oggetto con i nuovi dati; deposito
-     * aggiornato; nessuna e-mail.
+     * nessun avviso proposto; stesso oggetto con i nuovi dati; deposito aggiornato; nessuna e-mail.
      */
     @Test
     public void testModificaSenzaRimozioni() throws DatiNonValidiException, PersistenzaException {
         EsitoModificaAula esito = gestore.modifica(magna, "Aula Magna Nuova", "E2", 0, 250,
                 dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO));
         assertFalse(esito.getAvvisoPerdita().isPresent());
-        assertTrue(esito.getInvioNuovaStrumentazione().getRaggiunti().isEmpty());
-        assertTrue(esito.getInvioNuovaStrumentazione().getNonRaggiunti().isEmpty());
+        assertFalse(esito.getAvvisoNuovaStrumentazione().isPresent());
         assertSame(magna, archivio.trovaAula("E2-001").get());
         assertEquals("Aula Magna Nuova", magna.getNome());
         assertEquals(250, magna.getCapienza());
@@ -592,46 +590,53 @@ public class GestoreAuleTest {
     // ------------------------------------------- nuova strumentazione (UC18)
 
     /**
-     * @brief UTC33.24 Test GestoreAule – Dotazione aggiunta e prenotazioni future: avviso inviato
-     *        senza conferma (UC18; FI6.15, FI6.16).
+     * @brief UTC33.24 Test GestoreAule – Dotazione aggiunta e prenotazioni future: proposta di
+     *        avviso restituita e inviata solo dopo conferma (UC18; FI6.15, FI6.16).
      *
      * @par Test items
-     * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
-     * getInvioNuovaStrumentazione; class EsitoInvio: getRaggiunti, completo; class Messaggio:
-     * getOggetto, getCorpo
+     * class GestoreAule: modifica, inviaAvviso; class EsitoModificaAula: getAvvisoPerdita,
+     * getAvvisoNuovaStrumentazione; class AvvisoStrumentazione: getTipo, getDotazioni,
+     * getDocenti; class EsitoInvio: getRaggiunti, completo; class Messaggio: getOggetto, getCorpo
      * @par Input
      * Aula Magna con in più il computer.
      * @par Oracle
-     * una sola e-mail per Bianchi e una per Rossi (non per Verdi, che ha solo una prenotazione
-     * passata), con il computer nel testo; esito completo; nessuna proposta di avviso; modifica
-     * salvata.
+     * modifica() non invia e-mail e restituisce la proposta di tipo AGGIUNTA per Bianchi e Rossi
+     * (non per Verdi, che ha solo una prenotazione passata); inviaAvviso() invia una sola e-mail
+     * per Bianchi e una per Rossi con il computer nel testo; esito completo; modifica salvata.
      */
     @Test
     public void testModificaNuovaStrumentazione() throws DatiNonValidiException, PersistenzaException {
         EsitoModificaAula esito = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
                 dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER));
         assertFalse(esito.getAvvisoPerdita().isPresent());
+        assertTrue(esito.getAvvisoNuovaStrumentazione().isPresent());
+        assertTrue(posta.getRicevuti().isEmpty());
+        AvvisoStrumentazione avviso = esito.getAvvisoNuovaStrumentazione().get();
+        assertEquals(AvvisoStrumentazione.Tipo.AGGIUNTA, avviso.getTipo());
+        assertEquals(dotazioni(Dotazione.COMPUTER), avviso.getDotazioni());
+        assertEquals(Arrays.asList(bianchi, rossi), avviso.getDocenti());
+        assertTrue(magna.getDotazioni().contains(Dotazione.COMPUTER));
+        assertEquals(1, deposito.getAggiornamenti());
+
+        EsitoInvio invio = gestore.inviaAvviso(avviso);
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), posta.getDestinatari());
-        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()),
-                esito.getInvioNuovaStrumentazione().getRaggiunti());
-        assertTrue(esito.getInvioNuovaStrumentazione().completo());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), invio.getRaggiunti());
+        assertTrue(invio.completo());
         Messaggio messaggio = posta.getInviati().get(1);
         assertEquals("Avviso: nuova strumentazione nell'aula E2-001", messaggio.getOggetto());
         assertTrue(messaggio.getCorpo().contains("- " + Dotazione.COMPUTER.getEtichetta()));
-        assertTrue(magna.getDotazioni().contains(Dotazione.COMPUTER));
-        assertEquals(1, deposito.getAggiornamenti());
     }
 
     /**
      * @brief UTC33.25 Test GestoreAule – Dotazione aggiunta ma solo prenotazioni passate.
      *
      * @par Test items
-     * class GestoreAule: modifica; class EsitoModificaAula: getInvioNuovaStrumentazione; class
-     * EsitoInvio: getRaggiunti, getNonRaggiunti
+     * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
+     * getAvvisoNuovaStrumentazione
      * @par Input
      * laboratorio con in più la lavagna interattiva.
      * @par Oracle
-     * nessuna e-mail ed esito vuoto; modifica salvata.
+     * nessuna e-mail e nessuna proposta di avviso; modifica salvata.
      */
     @Test
     public void testModificaNuovaStrumentazioneSenzaPrenotazioniFuture()
@@ -640,33 +645,37 @@ public class GestoreAuleTest {
                 dotazioni(Dotazione.COMPUTER, Dotazione.PROIETTORE, Dotazione.PRESE_ELETTRICHE,
                         Dotazione.LAVAGNA_INTERATTIVA));
         assertTrue(posta.getRicevuti().isEmpty());
-        assertTrue(esito.getInvioNuovaStrumentazione().getRaggiunti().isEmpty());
-        assertTrue(esito.getInvioNuovaStrumentazione().getNonRaggiunti().isEmpty());
+        assertFalse(esito.getAvvisoPerdita().isPresent());
+        assertFalse(esito.getAvvisoNuovaStrumentazione().isPresent());
         assertTrue(laboratorio.getDotazioni().contains(Dotazione.LAVAGNA_INTERATTIVA));
     }
 
     /**
-     * @brief UTC33.26 Test GestoreAule – Dotazione sostituita: avviso di nuova strumentazione
-     *        inviato e avviso di perdita proposto (UC16, UC18).
+     * @brief UTC33.26 Test GestoreAule – Dotazione sostituita: proposte di avviso di perdita e
+     *        di nuova strumentazione entrambe restituite senza invio automatico (UC16, UC18).
      *
      * @par Test items
      * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
-     * getInvioNuovaStrumentazione; class AvvisoStrumentazione: getDotazioniRimosse, getDocenti
+     * getAvvisoNuovaStrumentazione; class AvvisoStrumentazione: getTipo, getDotazioni, getDocenti
      * @par Input
      * Aula Magna con il computer al posto del proiettore.
      * @par Oracle
-     * due e-mail di nuova strumentazione già inviate (Bianchi, Rossi); proposta di avviso per il
-     * proiettore rimosso agli stessi docenti, non ancora inviata.
+     * nessuna e-mail inviata da modifica(); proposta di perdita per il proiettore e proposta di
+     * nuova strumentazione per il computer agli stessi docenti (Bianchi, Rossi).
      */
     @Test
     public void testModificaStrumentazioneSostituita() throws DatiNonValidiException, PersistenzaException {
         EsitoModificaAula esito = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
                 dotazioni(Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER));
-        assertEquals(2, posta.getRicevuti().size());
-        assertEquals(2, esito.getInvioNuovaStrumentazione().getRaggiunti().size());
-        AvvisoStrumentazione avviso = esito.getAvvisoPerdita().get();
-        assertEquals(dotazioni(Dotazione.PROIETTORE), avviso.getDotazioniRimosse());
-        assertEquals(Arrays.asList(bianchi, rossi), avviso.getDocenti());
+        assertTrue(posta.getRicevuti().isEmpty());
+        AvvisoStrumentazione perdita = esito.getAvvisoPerdita().get();
+        assertEquals(AvvisoStrumentazione.Tipo.PERDITA, perdita.getTipo());
+        assertEquals(dotazioni(Dotazione.PROIETTORE), perdita.getDotazioni());
+        assertEquals(Arrays.asList(bianchi, rossi), perdita.getDocenti());
+        AvvisoStrumentazione nuova = esito.getAvvisoNuovaStrumentazione().get();
+        assertEquals(AvvisoStrumentazione.Tipo.AGGIUNTA, nuova.getTipo());
+        assertEquals(dotazioni(Dotazione.COMPUTER), nuova.getDotazioni());
+        assertEquals(Arrays.asList(bianchi, rossi), nuova.getDocenti());
     }
 
     /**
@@ -674,8 +683,8 @@ public class GestoreAuleTest {
      *        raggiungibile (FI6.12, FI6.13).
      *
      * @par Test items
-     * class GestoreAule: modifica; class EsitoInvio: getRaggiunti, getNonRaggiunti; class Aula:
-     * getDotazioni
+     * class GestoreAule: modifica, inviaAvviso; class EsitoInvio: getRaggiunti, getNonRaggiunti;
+     * class Aula: getDotazioni
      * @par Input
      * Aula Magna con in più il computer, posta che fallisce per Rossi.
      * @par Oracle
@@ -685,9 +694,10 @@ public class GestoreAuleTest {
     public void testModificaNuovaStrumentazioneDocenteNonRaggiunto()
             throws DatiNonValidiException, PersistenzaException {
         posta.fallisciPer(rossi.getEmail());
-        EsitoInvio invio = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
+        AvvisoStrumentazione avviso = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
                 dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER))
-                .getInvioNuovaStrumentazione();
+                .getAvvisoNuovaStrumentazione().get();
+        EsitoInvio invio = gestore.inviaAvviso(avviso);
         assertEquals(Collections.singletonList(rossi.getEmail()), invio.getNonRaggiunti());
         assertEquals(Collections.singletonList(bianchi.getEmail()), invio.getRaggiunti());
         assertTrue(magna.getDotazioni().contains(Dotazione.COMPUTER));

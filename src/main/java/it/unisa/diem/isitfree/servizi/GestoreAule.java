@@ -3,7 +3,7 @@
  * @brief Definisce la classe GestoreAule.
  * @author Daniele Iannone
  * @date 13 dicembre 2026
- * @version 1.2
+ * @version 1.3
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -285,35 +285,35 @@ public class GestoreAule {
     }
 
     /**
-     * @brief Modifica i dati di un'aula e avvisa i docenti dei cambi di strumentazione (UC2, UC16, UC18).
+     * @brief Modifica i dati di un'aula e prepara gli eventuali avvisi di variazione della strumentazione (UC2, UC16, UC18).
      *
      * Il codice non è modificabile (FI1.4). Dopo il salvataggio, se l'aula
      * ha prenotazioni non ancora iniziate:
-     * - se la modifica ha aggiunto almeno una dotazione, il metodo invia
-     *   subito, senza chiedere conferma, l'avviso di nuova strumentazione ai
-     *   docenti di quelle prenotazioni (FI6.15, FI6.16);
-     * - se ha rimosso almeno una dotazione, prepara la proposta di avviso
-     *   (FI6.8): l'interfaccia grafica la mostra all'Operatore e, se
-     *   conferma, chiama inviaAvviso().
+     * - se la modifica ha rimosso almeno una dotazione, prepara la proposta di
+     *   avviso di perdita di strumentazione (UC16, FI6.8);
+     * - se la modifica ha aggiunto almeno una dotazione, prepara la proposta di
+     *   avviso di nuova strumentazione (UC18, FI6.15).
+     *
+     * Il metodo non invia alcuna e-mail: l'interfaccia grafica mostra ciascuna
+     * proposta all'Operatore (IU4.3) e, se l'Operatore conferma, chiama
+     * inviaAvviso().
      *
      * Le dotazioni aggiunte e rimosse sono calcolate confrontando l'aula con
      * la candidata prima di aggiornarla; sono future le prenotazioni
-     * dell'aula che non iniziano prima del momento attuale. Il metodo può
-     * attendere il server SMTP: l'interfaccia grafica lo chiama fuori dal
-     * thread della finestra.
+     * dell'aula che non iniziano prima del momento attuale.
      *
      * @pre `aula != null` ed è presente nell'archivio; `dotazioni != null`.
      * @post Se il metodo termina normalmente, `aula` è lo stesso oggetto di
-     *       prima, contiene i nuovi dati e la modifica è salvata nel deposito.
-     * @post Il risultato contiene una proposta di avviso se e solo se sono
-     *       state rimosse dotazioni e l'aula ha almeno una prenotazione non
-     *       ancora iniziata.
-     * @post L'esito dell'invio del risultato non è vuoto se e solo se sono
-     *       state aggiunte dotazioni e l'aula ha almeno una prenotazione non
-     *       ancora iniziata: ogni docente di quelle prenotazioni ha ricevuto,
-     *       o si è tentato di inviargli, una sola e-mail.
+     *       prima, contiene i nuovi dati e la modifica è salvata nel deposito;
+     *       nessuna e-mail è stata ancora inviata.
+     * @post Il risultato contiene `avvisoPerdita` se e solo se sono state
+     *       rimosse dotazioni e l'aula ha almeno una prenotazione non ancora
+     *       iniziata.
+     * @post Il risultato contiene `avvisoNuovaStrumentazione` se e solo se
+     *       sono state aggiunte dotazioni e l'aula ha almeno una prenotazione
+     *       non ancora iniziata.
      * @post Se il metodo solleva un'eccezione, `aula`, archivio e deposito
-     *       non sono cambiati e nessuna e-mail è stata inviata.
+     *       non sono cambiati.
      *
      * @param[in,out] aula Aula da modificare.
      * @param[in] nome Nuovo nome.
@@ -321,8 +321,8 @@ public class GestoreAule {
      * @param[in] piano Nuovo piano.
      * @param[in] capienza Nuova capienza.
      * @param[in] dotazioni Nuova strumentazione.
-     * @return La proposta di avviso per la strumentazione rimossa, se serve,
-     *         e l'esito dell'avviso di nuova strumentazione già inviato.
+     * @return Le eventuali proposte di avviso per strumentazione rimossa e per
+     *         nuova strumentazione.
      * @throws DatiNonValidiException se un campo obbligatorio è vuoto (FI1.3),
      *         la capienza non è maggiore di zero (FI1.13), un'altra aula
      *         dello stesso edificio ha lo stesso nome (FI1.21), l'edificio non
@@ -333,7 +333,6 @@ public class GestoreAule {
      * @see Aula#dotazioniRimosseIn(Aula)
      * @see Aula#dotazioniAggiunteIn(Aula)
      * @see DepositoAule#aggiorna(Aula)
-     * @see ServizioNotifiche#notificaNuovaStrumentazione(Aula, Set<Dotazione>, List<Prenotazione>)
      * @see #inviaAvviso(AvvisoStrumentazione)
      */
     public EsitoModificaAula modifica(Aula aula, String nome, String edificio,
@@ -349,11 +348,11 @@ public class GestoreAule {
         aula.aggiornaDa(candidata);
         List<Prenotazione> future = rimosse.isEmpty() && aggiunte.isEmpty()
                 ? Collections.<Prenotazione>emptyList() : prenotazioniFuture(aula);
-        AvvisoStrumentazione avviso = rimosse.isEmpty() || future.isEmpty()
-                ? null : new AvvisoStrumentazione(aula, rimosse, future);
-        EsitoInvio invio = aggiunte.isEmpty() || future.isEmpty()
-                ? new EsitoInvio() : notifiche.notificaNuovaStrumentazione(aula, aggiunte, future);
-        return new EsitoModificaAula(avviso, invio);
+        AvvisoStrumentazione avvisoPerdita = rimosse.isEmpty() || future.isEmpty()
+                ? null : new AvvisoStrumentazione(aula, AvvisoStrumentazione.Tipo.PERDITA, rimosse, future);
+        AvvisoStrumentazione avvisoNuova = aggiunte.isEmpty() || future.isEmpty()
+                ? null : new AvvisoStrumentazione(aula, AvvisoStrumentazione.Tipo.AGGIUNTA, aggiunte, future);
+        return new EsitoModificaAula(avvisoPerdita, avvisoNuova);
     }
 
     /**
@@ -449,16 +448,16 @@ public class GestoreAule {
     }
 
     /**
-     * @brief Invia ai docenti l'avviso di perdita di strumentazione (UC16).
+     * @brief Invia ai docenti l'avviso di variazione della strumentazione (UC16, UC18).
      *
      * Va chiamato solo se l'Operatore ha scelto di inviare l'avviso; se
      * rifiuta, non si chiama nulla e la modifica dell'aula resta valida
-     * (FI6.10).
+     * (FI6.10, FI6.15).
      *
-     * @pre `avviso != null` ed è il risultato dell'ultima chiamata a modifica().
+     * @pre `avviso != null` ed è una proposta restituita dall'ultima chiamata a modifica().
      * @post Archivio e deposito non sono cambiati.
      *
-     * @param[in] avviso Proposta di avviso restituita da modifica().
+     * @param[in] avviso Proposta di avviso (perdita o nuova strumentazione) restituita da modifica().
      * @return L'esito dell'invio, con i docenti avvisati (FI6.14) e gli
      *         indirizzi non raggiunti (FI6.13).
      * @see #modifica

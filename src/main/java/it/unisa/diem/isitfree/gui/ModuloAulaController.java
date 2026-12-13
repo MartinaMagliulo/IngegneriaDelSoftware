@@ -3,7 +3,7 @@
  * @brief Definisce la classe ModuloAulaController.
  * @author Martina Magliulo
  * @date 13 dicembre 2026
- * @version 1.3
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -12,7 +12,6 @@ import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.EsitoModificaAula;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
@@ -52,11 +51,10 @@ import javafx.stage.Stage;
  * Guida la scrittura del codice e del nome con CampiAula (IU2.7, IU2.8),
  * fa scegliere edificio e piano da due elenchi (IU2.5, IU2.6), converte la
  * capienza con it.unisa.diem.isitfree.util.Formati, chiama GestoreAule e, se
- * riceve un errore, indica il campo errato e il motivo (IU2.2). Una modifica
- * è registrata in sottofondo, perché il gestore può inviare l'avviso della
- * nuova strumentazione (UC18); se la modifica rimuove dotazioni il modulo
- * propone poi l'avviso ai docenti tramite AvvisoStrumentazioneController
- * (UC16).
+ * riceve un errore, indica il campo errato e il motivo (IU2.2). Se una
+ * modifica rimuove o aggiunge dotazioni mentre esistono prenotazioni future,
+ * il modulo propone all'Operatore l'invio dell'avviso ai docenti tramite
+ * AvvisoStrumentazioneController (UC16, UC18).
  *
  * @see GestoreAule
  * @see CampiAula
@@ -392,11 +390,10 @@ public class ModuloAulaController {
      * lascia il modulo aperto; con un errore di salvataggio mostra il
      * messaggio (FI5.8); se tutto riesce chiude il modulo.
      *
-     * La modifica è eseguita in sottofondo, perché il gestore invia da sé
-     * l'avviso della nuova strumentazione ai docenti con prenotazioni future
-     * (UC18): al termine il modulo mostra l'esito dell'invio e, se il gestore
-     * restituisce anche l'avviso di una dotazione rimossa, lo propone
-     * all'Operatore e, se accetta, lo fa inviare (UC16).
+     * Se la modifica rimuove o aggiunge dotazioni in un'aula con prenotazioni
+     * future, il gestore restituisce le relative proposte di avviso: al termine
+     * il modulo le mostra all'Operatore e, solo se conferma, fa inviare le
+     * e-mail in sottofondo (UC16, UC18).
      *
      * Quando piano o capienza mancano, gli altri campi sono controllati con
      * le regole di Aula, così l'Operatore vede subito tutti gli errori; il
@@ -426,21 +423,18 @@ public class ModuloAulaController {
             return;
         }
         final String sceltoEdificio = codiceEdificio();
-        if (aulaInModifica != null) {
-            final Aula aula = aulaInModifica;
-            final String testoNome = nome.getText();
-            final int nuovoPiano = valorePiano;
-            final int nuovaCapienza = valoreCapienza;
-            Dialoghi.inSottofondo(
-                () -> gestore.modifica(aula, testoNome, sceltoEdificio, nuovoPiano, nuovaCapienza, dotazioni),
-                esito -> modificata(aula, esito), this::fallita);
-            return;
-        }
         try {
-            Aula nuova = gestore.inserisci(codice.getText(), nome.getText(), sceltoEdificio,
-                    valorePiano, valoreCapienza, dotazioni);
-            chiudi(nuova);
-            Dialoghi.avviso(AULA_AGGIUNTA, nuova.getCodice() + PUNTO + nuova.getNome() + SALVATA);
+            if (aulaInModifica != null) {
+                Aula aula = aulaInModifica;
+                EsitoModificaAula esito = gestore.modifica(aula, nome.getText(), sceltoEdificio,
+                        valorePiano, valoreCapienza, dotazioni);
+                modificata(aula, esito);
+            } else {
+                Aula nuova = gestore.inserisci(codice.getText(), nome.getText(), sceltoEdificio,
+                        valorePiano, valoreCapienza, dotazioni);
+                chiudi(nuova);
+                Dialoghi.avviso(AULA_AGGIUNTA, nuova.getCodice() + PUNTO + nuova.getNome() + SALVATA);
+            }
         } catch (DatiNonValidiException e) {
             mostraErrori(e.getErrori());
         } catch (PersistenzaException e) {
@@ -512,40 +506,24 @@ public class ModuloAulaController {
     }
 
     /**
-     * @brief Conclude una modifica riuscita: chiude il modulo, conferma e mostra l'esito delle e-mail.
+     * @brief Conclude una modifica riuscita: chiude il modulo, conferma e propone gli eventuali avvisi.
      *
-     * Mostra prima l'esito dell'avviso della nuova strumentazione, inviato
-     * dal gestore (UC18), poi, se c'è, propone l'avviso di una dotazione
-     * rimossa (UC16).
+     * Se la modifica ha rimosso e/o aggiunto dotazioni in un'aula con
+     * prenotazioni future, propone in sequenza ciascun avviso all'Operatore
+     * (UC16, UC18), attendendo la conclusione di un eventuale invio prima di
+     * aprire la proposta successiva.
      *
      * @param[in] aula Aula modificata.
-     * @param[in] esito Esito restituito dal gestore.
+     * @param[in] esito Proposte di avviso restituite dal gestore.
      */
     private void modificata(Aula aula, EsitoModificaAula esito) {
         chiudi(aula);
         Dialoghi.avviso(MODIFICHE_SALVATE, aula.getCodice() + PUNTO + aula.getNome() + AGGIORNATA);
-        final EsitoInvio invio = esito.getInvioNuovaStrumentazione();
-        final Optional<AvvisoStrumentazione> avviso = esito.getAvvisoPerdita();
-        Platform.runLater(() -> {
-            Dialoghi.esitoInvio(invio);
-            if (avviso.isPresent()) {
-                proponiAvviso(avviso.get());
-            }
-        });
-    }
-
-    /**
-     * @brief Mostra nel modulo l'errore di una modifica non riuscita; il modulo resta aperto.
-     *
-     * @param[in] causa Eccezione sollevata dal gestore.
-     */
-    private void fallita(Throwable causa) {
-        if (causa instanceof DatiNonValidiException) {
-            mostraErrori(((DatiNonValidiException) causa).getErrori());
-        } else if (causa instanceof PersistenzaException) {
-            mostraErroreSalvataggio(causa.getMessage());
-        } else {
-            Dialoghi.erroreImprevisto(causa);
+        final List<AvvisoStrumentazione> avvisi = new ArrayList<>();
+        esito.getAvvisoPerdita().ifPresent(avvisi::add);
+        esito.getAvvisoNuovaStrumentazione().ifPresent(avvisi::add);
+        if (!avvisi.isEmpty()) {
+            Platform.runLater(() -> proponiAvvisi(avvisi, 0));
         }
     }
 
@@ -619,16 +597,30 @@ public class ModuloAulaController {
     }
 
     /**
-     * @brief Propone l'avviso ai docenti e, se l'Operatore accetta, lo fa inviare in sottofondo (UC16).
+     * @brief Propone in sequenza gli avvisi ai docenti e, per ciascuno accettato, lo fa inviare in sottofondo (UC16, UC18).
      *
-     * @param[in] avviso Proposta restituita dal gestore.
+     * @param[in] avvisi Proposte restituite dal gestore.
+     * @param[in] indice Posizione della proposta da mostrare.
      */
-    private void proponiAvviso(final AvvisoStrumentazione avviso) {
-        if (!avvisoController.chiedi(avviso)) {
+    private void proponiAvvisi(final List<AvvisoStrumentazione> avvisi, final int indice) {
+        if (indice >= avvisi.size()) {
             return;
         }
-        Dialoghi.inSottofondo(() -> gestore.inviaAvviso(avviso), Dialoghi::esitoInvio,
-            Dialoghi::erroreImprevisto);
+        final AvvisoStrumentazione avviso = avvisi.get(indice);
+        final Runnable prossimo = () -> proponiAvvisi(avvisi, indice + 1);
+        if (!avvisoController.chiedi(avviso)) {
+            prossimo.run();
+            return;
+        }
+        Dialoghi.inSottofondo(() -> gestore.inviaAvviso(avviso),
+            esito -> {
+                Dialoghi.esitoInvio(esito);
+                prossimo.run();
+            },
+            causa -> {
+                Dialoghi.erroreImprevisto(causa);
+                prossimo.run();
+            });
     }
 
     /**

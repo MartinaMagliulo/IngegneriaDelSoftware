@@ -14,6 +14,7 @@ import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
+import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.notifiche.CompositoreMessaggi;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
@@ -139,8 +140,9 @@ public class IntegrazioneDatabaseTest {
      * (nome e dotazioni), di docente (nome) e di una sola occorrenza della serie (orario).
      * @par Oracle
      * l'archivio riletto da depositi nuovi ha lo stesso contenuto ed è ben collegato; nel
-     * database ci sono 4 prenotazioni e 1 serie; Bianchi, che ha la serie nel laboratorio,
-     * riceve l'avviso della lavagna aggiunta (UC18), per 4 e-mail in tutto.
+     * database ci sono 4 prenotazioni e 1 serie; modifica() propone l'avviso della lavagna
+     * aggiunta per Bianchi (UC18) senza inviarlo e inviaAvviso() lo recapita, per 4 e-mail in
+     * tutto.
      *
      * @throws Exception se un'operazione non riesce (il test fallisce).
      */
@@ -151,9 +153,12 @@ public class IntegrazioneDatabaseTest {
         gestorePrenotazioni.inserisciSerie(laboratorio, bianchi, TipoAttivita.LEZIONE,
                 "Fondamenti di Informatica", DatiDiProva.futuro(6, "11:00", "13:00"),
                 DatiDiProva.OGGI.plusDays(20));
-        gestoreAule.modifica(laboratorio, "Laboratorio Informatico", "E1", 1, 40,
-                EnumSet.of(Dotazione.COMPUTER, Dotazione.PROIETTORE,
-                        Dotazione.PRESE_ELETTRICHE, Dotazione.LAVAGNA_INTERATTIVA));
+        AvvisoStrumentazione avvisoNuova = gestoreAule.modifica(laboratorio, "Laboratorio Informatico",
+                "E1", 1, 40, EnumSet.of(Dotazione.COMPUTER, Dotazione.PROIETTORE,
+                        Dotazione.PRESE_ELETTRICHE, Dotazione.LAVAGNA_INTERATTIVA))
+                .getAvvisoNuovaStrumentazione().get();
+        assertEquals(2, posta.getInviati().size());
+        gestoreAule.inviaAvviso(avvisoNuova);
         gestoreDocenti.modifica(rossi, "Mario Antonio", "Rossi");
         Prenotazione seconda = prenotazioniDi(bianchi).get(1);
         gestorePrenotazioni.modifica(seconda, laboratorio, bianchi, TipoAttivita.LEZIONE,

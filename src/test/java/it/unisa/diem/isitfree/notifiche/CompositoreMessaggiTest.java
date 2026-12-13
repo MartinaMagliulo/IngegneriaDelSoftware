@@ -301,20 +301,25 @@ public class CompositoreMessaggiTest {
      * @brief UTC26.11 Test CompositoreMessaggi – Avviso di nuova strumentazione (UC18, FI6.16).
      *
      * @par Test items
-     * class CompositoreMessaggi: nuovaStrumentazione; class Messaggio: getDestinatario,
-     * getOggetto, getCorpo
+     * class CompositoreMessaggi: nuovaStrumentazione; class AvvisoStrumentazione: costruttore;
+     * class Messaggio: getDestinatario, getOggetto, getCorpo
      * @par Input
-     * Aula Magna con computer e lavagna interattiva aggiunti, Rossi, [singola].
+     * avviso di tipo AGGIUNTA per Aula Magna con computer e lavagna interattiva e prenotazioni
+     * di Rossi e Bianchi; docente Rossi.
      * @par Oracle
      * e-mail a Rossi con oggetto «Avviso: nuova strumentazione nell'aula E2-001»; il corpo
-     * descrive l'aula, elenca le due dotazioni prima della prenotazione e dice che le
-     * prenotazioni restano invariate.
+     * descrive l'aula, elenca le due dotazioni prima della sola prenotazione di Rossi e dice
+     * che le prenotazioni restano invariate.
      */
     @Test
     public void testNuovaStrumentazione() {
-        Messaggio m = compositore.nuovaStrumentazione(magna,
-                EnumSet.of(Dotazione.COMPUTER, Dotazione.LAVAGNA_INTERATTIVA), rossi,
-                Collections.singletonList(singola));
+        Prenotazione diBianchi = DatiDiProva.prenotazione(magna, bianchi, TipoAttivita.SEMINARIO,
+                "Seminario di Robotica", DatiDiProva.futuro(6, "15:00", "17:00"), null);
+        AvvisoStrumentazione avviso = new AvvisoStrumentazione(magna,
+                AvvisoStrumentazione.Tipo.AGGIUNTA,
+                EnumSet.of(Dotazione.COMPUTER, Dotazione.LAVAGNA_INTERATTIVA),
+                Arrays.asList(diBianchi, singola));
+        Messaggio m = compositore.nuovaStrumentazione(avviso, rossi);
         assertEquals("mario.rossi@unisa.it", m.getDestinatario());
         assertEquals("Avviso: nuova strumentazione nell'aula E2-001", m.getOggetto());
         assertContiene(m.getCorpo(), "Gentile prof. Mario Rossi,", DESCRIZIONE_MAGNA,
@@ -322,5 +327,6 @@ public class CompositoreMessaggiTest {
         assertInOrdine(m.getCorpo(), "- " + Dotazione.COMPUTER.getEtichetta(),
                 "- " + Dotazione.LAVAGNA_INTERATTIVA.getEtichetta(), "14/12/2026", "09:05",
                 "Analisi Matematica I");
+        assertFalse(m.getCorpo().contains("Seminario di Robotica"));
     }
 }

@@ -2,8 +2,8 @@
  * @file AvvisoStrumentazioneTest.java
  * @brief Test di unità della classe AvvisoStrumentazione.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * @brief Verifica la proposta di avviso: dati conservati, docenti distinti e ordinati, controlli del costruttore.
  *
- * Casi di test: UTC25.1–UTC25.10 (modello della lezione 18).
+ * Casi di test: UTC25.1–UTC25.12 (modello della lezione 18).
  */
 public class AvvisoStrumentazioneTest {
 
@@ -227,5 +227,43 @@ public class AvvisoStrumentazioneTest {
     public void testCostruttoreAulaMancante() {
         assertThrows(IllegalArgumentException.class,
                 () -> new AvvisoStrumentazione(null, rimosse, future));
+    }
+
+    /**
+     * @brief UTC25.11 Test AvvisoStrumentazione – Costruttore per nuova strumentazione (UC18).
+     *
+     * @par Test items
+     * class AvvisoStrumentazione: costruttore, getTipo, getDotazioni, getDotazioniRimosse,
+     * getDocenti
+     * @par Input
+     * aula, Tipo.AGGIUNTA, {COMPUTER}, tre prenotazioni.
+     * @par Oracle
+     * getTipo() è AGGIUNTA, getDotazioni() è {COMPUTER}, getDotazioniRimosse() è vuoto,
+     * getDocenti() è [Bianchi, Rossi].
+     */
+    @Test
+    public void testCostruttoreAggiunta() {
+        AvvisoStrumentazione avvisoNuova = new AvvisoStrumentazione(magna,
+                AvvisoStrumentazione.Tipo.AGGIUNTA, EnumSet.of(Dotazione.COMPUTER), future);
+        assertEquals(AvvisoStrumentazione.Tipo.AGGIUNTA, avvisoNuova.getTipo());
+        assertEquals(EnumSet.of(Dotazione.COMPUTER), avvisoNuova.getDotazioni());
+        assertTrue(avvisoNuova.getDotazioniRimosse().isEmpty());
+        assertEquals(Arrays.asList(bianchi, rossi), avvisoNuova.getDocenti());
+    }
+
+    /**
+     * @brief UTC25.12 Test AvvisoStrumentazione – Tipo mancante.
+     *
+     * @par Test items
+     * class AvvisoStrumentazione: costruttore
+     * @par Input
+     * tipo null.
+     * @par Oracle
+     * IllegalArgumentException.
+     */
+    @Test
+    public void testCostruttoreTipoMancante() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new AvvisoStrumentazione(magna, null, rimosse, future));
     }
 }

@@ -3,7 +3,7 @@
  * @brief Definisce la classe di utilità Dialoghi.
  * @author Martina Magliulo
  * @date 13 dicembre 2026
- * @version 1.4
+ * @version 1.5
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -486,13 +486,14 @@ public final class Dialoghi {
     }
 
     /**
-     * @brief Spiega che un elemento ha prenotazioni, le elenca e propone di cancellarle insieme all'elemento (FI2.14, FI2.15, IU4.4).
+     * @brief Spiega che un elemento ha prenotazioni, le elenca e propone di cancellarle (FI2.14, FI2.15, IU4.4).
      *
      * Come blocco(), mostra i dati dell'elemento con il numero di
      * prenotazioni in evidenza; sotto aggiunge l'elenco delle prenotazioni e
      * una nota con le conseguenze. Il pulsante distruttivo conferma la
-     * cancellazione di tutte le prenotazioni e poi dell'elemento; il dialogo
-     * non cancella nulla: riporta solo la scelta a chi l'ha chiamato.
+     * cancellazione di tutte le prenotazioni (dopo la quale chi chiama può
+     * proseguire con la normale conferma di eliminazione dell'elemento); il
+     * dialogo non cancella nulla: riporta solo la scelta a chi l'ha chiamato.
      *
      * @pre Nessun parametro è `null`; `prenotazioni > 0`.
      *
@@ -502,7 +503,7 @@ public final class Dialoghi {
      * @param[in] prenotazioni Numero di prenotazioni associate, da mettere in evidenza.
      * @param[in] elenco Elenco delle prenotazioni (es. una tabellina), costruito da chi chiama.
      * @param[in] nota Conseguenze della cancellazione, mostrate sotto l'elenco.
-     * @param[in] pulsante Testo del pulsante distruttivo (es. "Elimina prenotazioni e docente").
+     * @param[in] pulsante Testo del pulsante distruttivo (es. "Elimina tutte le prenotazioni").
      * @return `true` se l'Operatore ha scelto il pulsante distruttivo; `false`
      *         se ha annullato o chiuso la finestra.
      * @see #blocco(String, String, Map, int, String)

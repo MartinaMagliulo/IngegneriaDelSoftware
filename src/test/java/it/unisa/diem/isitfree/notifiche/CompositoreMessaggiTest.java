@@ -2,8 +2,8 @@
  * @file CompositoreMessaggiTest.java
  * @brief Test di unità della classe CompositoreMessaggi.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * @brief Verifica destinatario, oggetto e contenuto delle e-mail: aula, tipo, denominazione, date e orari formattati.
  *
- * Casi di test: UTC26.1–UTC26.10 (modello della lezione 18).
+ * Casi di test: UTC26.1–UTC26.11 (modello della lezione 18).
  */
 public class CompositoreMessaggiTest {
 
@@ -295,5 +295,38 @@ public class CompositoreMessaggiTest {
                 DatiDiProva.futuro(5, "09:00", "10:00"));
         Messaggio m = compositore.confermaInserimento(Collections.singletonList(inSeminari));
         assertContiene(m.getCorpo(), "F3-012 – Aula Seminari, edificio F3, piano -1");
+    }
+
+    /**
+     * @brief UTC26.11 Test CompositoreMessaggi – Avviso di nuova strumentazione (UC18, FI6.16).
+     *
+     * @par Test items
+     * class CompositoreMessaggi: nuovaStrumentazione; class AvvisoStrumentazione: costruttore;
+     * class Messaggio: getDestinatario, getOggetto, getCorpo
+     * @par Input
+     * avviso di tipo AGGIUNTA per Aula Magna con computer e lavagna interattiva e prenotazioni
+     * di Rossi e Bianchi; docente Rossi.
+     * @par Oracle
+     * e-mail a Rossi con oggetto «Avviso: nuova strumentazione nell'aula E2-001»; il corpo
+     * descrive l'aula, elenca le due dotazioni prima della sola prenotazione di Rossi e dice
+     * che le prenotazioni restano invariate.
+     */
+    @Test
+    public void testNuovaStrumentazione() {
+        Prenotazione diBianchi = DatiDiProva.prenotazione(magna, bianchi, TipoAttivita.SEMINARIO,
+                "Seminario di Robotica", DatiDiProva.futuro(6, "15:00", "17:00"), null);
+        AvvisoStrumentazione avviso = new AvvisoStrumentazione(magna,
+                AvvisoStrumentazione.Tipo.AGGIUNTA,
+                EnumSet.of(Dotazione.COMPUTER, Dotazione.LAVAGNA_INTERATTIVA),
+                Arrays.asList(diBianchi, singola));
+        Messaggio m = compositore.nuovaStrumentazione(avviso, rossi);
+        assertEquals("mario.rossi@unisa.it", m.getDestinatario());
+        assertEquals("Avviso: nuova strumentazione nell'aula E2-001", m.getOggetto());
+        assertContiene(m.getCorpo(), "Gentile prof. Mario Rossi,", DESCRIZIONE_MAGNA,
+                "le prenotazioni restano invariate", FIRMA);
+        assertInOrdine(m.getCorpo(), "- " + Dotazione.COMPUTER.getEtichetta(),
+                "- " + Dotazione.LAVAGNA_INTERATTIVA.getEtichetta(), "14/12/2026", "09:05",
+                "Analisi Matematica I");
+        assertFalse(m.getCorpo().contains("Seminario di Robotica"));
     }
 }

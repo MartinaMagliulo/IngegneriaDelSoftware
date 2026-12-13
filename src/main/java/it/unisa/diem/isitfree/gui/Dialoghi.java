@@ -2,8 +2,8 @@
  * @file Dialoghi.java
  * @brief Definisce la classe di utilità Dialoghi.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.3
+ * @date 13 dicembre 2026
+ * @version 1.5
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -159,6 +159,9 @@ public final class Dialoghi {
 
     /** @brief Larghezza dei dialoghi di conferma, di blocco e di errore. */
     private static final double LARGHEZZA_DIALOGO = 480;
+
+    /** @brief Larghezza del dialogo di blocco con l'elenco delle prenotazioni (IU4.4). */
+    private static final double LARGHEZZA_DIALOGO_ELENCO = 600;
 
     /** @brief Descrizione predefinita della conferma di un'eliminazione. */
     private static final String DESCRIZIONE_CONFERMA = "L'operazione non si può annullare.";
@@ -480,6 +483,53 @@ public final class Dialoghi {
         corpo.getChildren().add(tabellaDati(dati, numero, true));
         corpo.getChildren().add(nota(nota));
         mostraInformazione(iconaModale(ICONA_ATTENZIONE, "attenzione"), titolo, descrizione, corpo);
+    }
+
+    /**
+     * @brief Spiega che un elemento ha prenotazioni, le elenca e propone di cancellarle (FI2.14, FI2.15, IU4.4).
+     *
+     * Come blocco(), mostra i dati dell'elemento con il numero di
+     * prenotazioni in evidenza; sotto aggiunge l'elenco delle prenotazioni e
+     * una nota con le conseguenze. Il pulsante distruttivo conferma la
+     * cancellazione di tutte le prenotazioni (dopo la quale chi chiama può
+     * proseguire con la normale conferma di eliminazione dell'elemento); il
+     * dialogo non cancella nulla: riporta solo la scelta a chi l'ha chiamato.
+     *
+     * @pre Nessun parametro è `null`; `prenotazioni > 0`.
+     *
+     * @param[in] titolo Titolo del dialogo (es. "Il docente ha prenotazioni associate").
+     * @param[in] descrizione Spiegazione sotto il titolo.
+     * @param[in] dati Righe etichetta | valore che identificano l'elemento.
+     * @param[in] prenotazioni Numero di prenotazioni associate, da mettere in evidenza.
+     * @param[in] elenco Elenco delle prenotazioni (es. una tabellina), costruito da chi chiama.
+     * @param[in] nota Conseguenze della cancellazione, mostrate sotto l'elenco.
+     * @param[in] pulsante Testo del pulsante distruttivo (es. "Elimina tutte le prenotazioni").
+     * @return `true` se l'Operatore ha scelto il pulsante distruttivo; `false`
+     *         se ha annullato o chiuso la finestra.
+     * @see #blocco(String, String, Map, int, String)
+     */
+    static boolean bloccoConEliminazione(String titolo, String descrizione, Map<String, Node> dati,
+            int prenotazioni, Node elenco, String nota, String pulsante) {
+        final boolean[] confermato = {false};
+        String numero = prenotazioni == 1 ? UNA_ASSOCIATA : prenotazioni + SUFFISSO_ASSOCIATE;
+        VBox corpo = new VBox(14);
+        corpo.getChildren().addAll(tabellaDati(dati, numero, true), elenco, nota(nota));
+        Button annulla = pulsante(PULSANTE_ANNULLA, "bottone");
+        Button elimina = pulsante(pulsante, "bottone", "bottone-distruttivo", "bottone-con-icona");
+        elimina.setGraphic(icona(ICONA_CESTINO, "icona-16", "tratto-bianco"));
+        VBox scheda = scheda(LARGHEZZA_DIALOGO_ELENCO, iconaModale(ICONA_ATTENZIONE, "attenzione"),
+                titolo, descrizione, corpo, annulla, elimina);
+        Stage finestra = creaModale(scheda, null);
+        chiudiCon(finestra, scheda);
+        annulla.setOnAction(e -> finestra.close());
+        annulla.setCancelButton(true);
+        elimina.setOnAction(e -> {
+            confermato[0] = true;
+            finestra.close();
+        });
+        finestra.setOnShown(e -> annulla.requestFocus());
+        finestra.showAndWait();
+        return confermato[0];
     }
 
     /**

@@ -2,8 +2,8 @@
  * @file AvvisoStrumentazione.java
  * @brief Definisce la classe AvvisoStrumentazione.
  * @author Daniele Iannone
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -20,45 +20,58 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * @brief Proposta di avviso ai docenti per la perdita di strumentazione di un'aula (UC16).
+ * @brief Proposta di avviso ai docenti per una variazione della strumentazione di un'aula (UC16, UC18).
  *
  * È creata da it.unisa.diem.isitfree.servizi.GestoreAule quando la modifica
- * di un'aula rimuove almeno una dotazione e l'aula ha prenotazioni future
- * (FI6.8). Contiene tutto ciò che serve sia per mostrare la proposta
- * all'Operatore (IU4.3) sia per inviare le e-mail (FI6.9): chi invia non deve
- * consultare l'archivio.
+ * di un'aula rimuove o aggiunge almeno una dotazione e l'aula ha prenotazioni
+ * future (FI6.8, FI6.15). Contiene tutto ciò che serve sia per mostrare la
+ * proposta all'Operatore (IU4.3) sia per inviare le e-mail (FI6.9, FI6.16):
+ * chi invia non deve consultare l'archivio.
  *
  * È un oggetto immutabile: le collezioni ricevute sono copiate e quelle
  * restituite non sono modificabili. Le liste sono ordinate al momento della
  * lettura, come quelle dell'archivio.
  *
- * @invariant L'aula non è `null`.
- * @invariant Le dotazioni rimosse sono almeno una.
+ * @invariant L'aula e il tipo di avviso non sono `null`.
+ * @invariant Le dotazioni variate sono almeno una.
  * @invariant Le prenotazioni future sono almeno una e sono tutte nell'aula
  *            dell'avviso.
  * @see Aula#dotazioniRimosseIn(Aula)
+ * @see Aula#dotazioniAggiunteIn(Aula)
  * @see ServizioNotifiche#inviaAvvisoStrumentazione(AvvisoStrumentazione)
  * @see CompositoreMessaggi#perditaStrumentazione(AvvisoStrumentazione, Docente)
+ * @see CompositoreMessaggi#nuovaStrumentazione(AvvisoStrumentazione, Docente)
  */
 public class AvvisoStrumentazione {
 
+    /**
+     * @brief Tipo di variazione della strumentazione segnalata dall'avviso.
+     */
+    public enum Tipo {
+        /** @brief Rimozione di una o più dotazioni dall'aula (UC16). */
+        PERDITA,
+        /** @brief Aggiunta di una o più dotazioni all'aula (UC18). */
+        AGGIUNTA
+    }
+
     /** @brief Messaggio dell'eccezione per dati dell'avviso mancanti o incoerenti. */
     private static final String MESSAGGIO_AVVISO_NON_VALIDO =
-            "L'avviso richiede l'aula, almeno una dotazione rimossa e almeno una "
+            "L'avviso richiede l'aula, il tipo, almeno una dotazione e almeno una "
             + "prenotazione futura in quell'aula";
 
     private final Aula aula;
-    private final Set<Dotazione> dotazioniRimosse;
+    private final Tipo tipo;
+    private final Set<Dotazione> dotazioni;
     private final List<Prenotazione> prenotazioniFuture;
 
     /**
-     * @brief Crea la proposta di avviso.
+     * @brief Crea una proposta di avviso per la perdita di strumentazione (UC16).
      *
      * @pre `aula != null`; `dotazioniRimosse` e `prenotazioniFuture` non sono
      *      `null` né vuoti; tutte le prenotazioni sono nell'aula indicata.
-     * @post L'avviso rispetta le invarianti della classe; modifiche
-     *       successive alle collezioni passate come parametro non hanno
-     *       effetto sull'avviso.
+     * @post L'avviso ha tipo {@link Tipo#PERDITA} e rispetta le invarianti
+     *       della classe; modifiche successive alle collezioni passate come
+     *       parametro non hanno effetto sull'avviso.
      *
      * @param[in] aula Aula che è stata modificata.
      * @param[in] dotazioniRimosse Dotazioni che l'aula non ha più.
@@ -69,15 +82,38 @@ public class AvvisoStrumentazione {
      */
     public AvvisoStrumentazione(Aula aula, Set<Dotazione> dotazioniRimosse,
             List<Prenotazione> prenotazioniFuture) {
-        if (aula == null || dotazioniRimosse == null || dotazioniRimosse.isEmpty()
+        this(aula, Tipo.PERDITA, dotazioniRimosse, prenotazioniFuture);
+    }
+
+    /**
+     * @brief Crea una proposta di avviso per rimozione o aggiunta di strumentazione (UC16, UC18).
+     *
+     * @pre `aula != null`; `tipo != null`; `dotazioni` e `prenotazioniFuture`
+     *      non sono `null` né vuoti; tutte le prenotazioni sono nell'aula indicata.
+     * @post L'avviso rispetta le invarianti della classe; modifiche successive
+     *       alle collezioni passate come parametro non hanno effetto sull'avviso.
+     *
+     * @param[in] aula Aula che è stata modificata.
+     * @param[in] tipo Tipo di variazione ({@link Tipo#PERDITA} o {@link Tipo#AGGIUNTA}).
+     * @param[in] dotazioni Dotazioni rimosse o aggiunte.
+     * @param[in] prenotazioniFuture Prenotazioni dell'aula non ancora iniziate
+     *                               al momento della modifica.
+     * @throws IllegalArgumentException se la precondizione non è rispettata.
+     * @see Aula#dotazioniRimosseIn(Aula)
+     * @see Aula#dotazioniAggiunteIn(Aula)
+     */
+    public AvvisoStrumentazione(Aula aula, Tipo tipo, Set<Dotazione> dotazioni,
+            List<Prenotazione> prenotazioniFuture) {
+        if (aula == null || tipo == null || dotazioni == null || dotazioni.isEmpty()
                 || prenotazioniFuture == null || prenotazioniFuture.isEmpty()
                 || !tutteNellAula(prenotazioniFuture, aula)) {
             throw new IllegalArgumentException(MESSAGGIO_AVVISO_NON_VALIDO);
         }
         Set<Dotazione> copia = EnumSet.noneOf(Dotazione.class);
-        copia.addAll(dotazioniRimosse);
+        copia.addAll(dotazioni);
         this.aula = aula;
-        this.dotazioniRimosse = Collections.unmodifiableSet(copia);
+        this.tipo = tipo;
+        this.dotazioni = Collections.unmodifiableSet(copia);
         this.prenotazioniFuture = new ArrayList<>(prenotazioniFuture);
     }
 
@@ -98,7 +134,7 @@ public class AvvisoStrumentazione {
     }
 
     /**
-     * @brief Restituisce l'aula che ha perso strumentazione.
+     * @brief Restituisce l'aula la cui strumentazione è cambiata.
      * @return L'aula, mai `null`.
      * @see Aula
      */
@@ -107,12 +143,33 @@ public class AvvisoStrumentazione {
     }
 
     /**
-     * @brief Restituisce le dotazioni che l'aula non ha più.
+     * @brief Restituisce il tipo di variazione della strumentazione.
+     * @return {@link Tipo#PERDITA} oppure {@link Tipo#AGGIUNTA}, mai `null`.
+     * @see Tipo
+     */
+    public Tipo getTipo() {
+        return tipo;
+    }
+
+    /**
+     * @brief Restituisce le dotazioni variate (rimosse o aggiunte secondo il tipo).
      * @return Insieme non modificabile, con almeno un elemento.
      * @see Dotazione
+     * @see #getTipo()
+     */
+    public Set<Dotazione> getDotazioni() {
+        return dotazioni;
+    }
+
+    /**
+     * @brief Restituisce le dotazioni che l'aula non ha più.
+     * @return Insieme non modificabile delle dotazioni rimosse, oppure insieme
+     *         vuoto se il tipo è {@link Tipo#AGGIUNTA}.
+     * @see Dotazione
+     * @see #getDotazioni()
      */
     public Set<Dotazione> getDotazioniRimosse() {
-        return dotazioniRimosse;
+        return tipo == Tipo.PERDITA ? dotazioni : Collections.emptySet();
     }
 
     /**

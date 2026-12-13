@@ -2,8 +2,8 @@
  * @file ServizioNotifiche.java
  * @brief Definisce la classe ServizioNotifiche.
  * @author Daniele Iannone
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.3
  **/
 package it.unisa.diem.isitfree.notifiche;
 
@@ -144,50 +144,74 @@ public class ServizioNotifiche {
      * @see EsitoInvio
      */
     public EsitoInvio notificaCancellazione(List<Prenotazione> prenotazioni) {
-        LocalDateTime adesso = LocalDateTime.now(orologio);
-        List<Prenotazione> daComunicare = new ArrayList<>();
-        for (Prenotazione p : prenotazioni) {
-            if (!p.iniziataPrimaDi(adesso)) {
-                daComunicare.add(p);
-            }
-        }
-        daComunicare.sort(Comparator.<Prenotazione>naturalOrder());
-        Map<Docente, List<Prenotazione>> perDocente = new LinkedHashMap<>();
-        for (Prenotazione p : daComunicare) {
-            perDocente.computeIfAbsent(p.getDocente(), d -> new ArrayList<>()).add(p);
-        }
-        List<Docente> docenti = new ArrayList<>(perDocente.keySet());
-        docenti.sort(Comparator.<Docente>naturalOrder());
+        Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
         List<Messaggio> messaggi = new ArrayList<>();
-        for (Docente docente : docenti) {
-            messaggi.add(compositore.cancellazione(docente, perDocente.get(docente)));
+        for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
+            messaggi.add(compositore.cancellazione(voce.getKey(), voce.getValue()));
         }
         return invia(messaggi);
     }
 
     /**
-     * @brief Invia l'avviso di perdita di strumentazione ai docenti coinvolti (FI6.9).
+     * @brief Raggruppa per docente le prenotazioni non ancora iniziate.
+     *
+     * È usato dagli invii che scrivono una sola e-mail per docente con le
+     * prenotazioni non ancora iniziate (FI6.6, FI6.7).
+     *
+     * @param[in] prenotazioni Prenotazioni da raggruppare, in ordine qualsiasi.
+     * @return Per ogni docente con almeno una prenotazione che non inizia
+     *         prima del momento attuale, le sue prenotazioni in ordine di data
+     *         e ora di inizio; i docenti sono in ordine di cognome e nome.
+     */
+    private Map<Docente, List<Prenotazione>> futurePerDocente(List<Prenotazione> prenotazioni) {
+        LocalDateTime adesso = LocalDateTime.now(orologio);
+        List<Prenotazione> future = new ArrayList<>();
+        for (Prenotazione p : prenotazioni) {
+            if (!p.iniziataPrimaDi(adesso)) {
+                future.add(p);
+            }
+        }
+        future.sort(Comparator.<Prenotazione>naturalOrder());
+        Map<Docente, List<Prenotazione>> perDocente = new LinkedHashMap<>();
+        for (Prenotazione p : future) {
+            perDocente.computeIfAbsent(p.getDocente(), d -> new ArrayList<>()).add(p);
+        }
+        List<Docente> docenti = new ArrayList<>(perDocente.keySet());
+        docenti.sort(Comparator.<Docente>naturalOrder());
+        Map<Docente, List<Prenotazione>> ordinati = new LinkedHashMap<>();
+        for (Docente docente : docenti) {
+            ordinati.put(docente, perDocente.get(docente));
+        }
+        return ordinati;
+    }
+
+    /**
+     * @brief Invia l'avviso di variazione della strumentazione ai docenti coinvolti (FI6.9, FI6.16).
      *
      * Va chiamato solo dopo che l'Operatore ha confermato l'invio (FI6.8,
-     * FI6.10). Ogni docente di `avviso.getDocenti()` riceve una sola e-mail
-     * con le dotazioni rimosse e le proprie prenotazioni future nell'aula.
+     * FI6.10, FI6.15). Ogni docente di `avviso.getDocenti()` riceve una sola
+     * e-mail con le dotazioni rimosse o aggiunte (in base a `avviso.getTipo()`)
+     * e le proprie prenotazioni future nell'aula.
      *
      * @pre `avviso != null`; la modifica dell'aula è già salvata.
      * @post L'avviso ricevuto non viene modificato.
      *
-     * @param[in] avviso Dati della modifica dell'aula, inclusi i docenti
-     *            interessati, le dotazioni rimosse e le prenotazioni 
-     *            future da comunicare.
+     * @param[in] avviso Dati della modifica dell'aula, inclusi il tipo di
+     *            variazione, i docenti interessati, le dotazioni variate e le
+     *            prenotazioni future da comunicare.
      * @return Esito degli invii, con un indirizzo per ogni docente dell'avviso;
      *         è vuoto se non ci sono docenti da avvisare.
      * @see CompositoreMessaggi#perditaStrumentazione(AvvisoStrumentazione, Docente)
+     * @see CompositoreMessaggi#nuovaStrumentazione(AvvisoStrumentazione, Docente)
      * @see AvvisoStrumentazione#getDocenti()
      * @see EsitoInvio
      */
     public EsitoInvio inviaAvvisoStrumentazione(AvvisoStrumentazione avviso) {
         List<Messaggio> messaggi = new ArrayList<>();
         for (Docente docente : avviso.getDocenti()) {
-            messaggi.add(compositore.perditaStrumentazione(avviso, docente));
+            messaggi.add(avviso.getTipo() == AvvisoStrumentazione.Tipo.AGGIUNTA
+                    ? compositore.nuovaStrumentazione(avviso, docente)
+                    : compositore.perditaStrumentazione(avviso, docente));
         }
         return invia(messaggi);
     }

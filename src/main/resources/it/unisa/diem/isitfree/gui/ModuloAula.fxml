@@ -2,11 +2,13 @@
 
 <!--
   ModuloAula.fxml - modulo di inserimento e modifica di un'aula (UC1, UC2, IU2.1), tavole A.2 e A.3.
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.0
+  Autore: Martina Magliulo - 13 dicembre 2026 - versione 1.1
   La scheda è mostrata in una finestra modale creata da ModuloAulaController.
+  Versione 1.1: edificio e piano si scelgono da due elenchi (IU2.5, IU2.6).
 -->
 
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.ColumnConstraints?>
@@ -108,17 +110,20 @@
                     <Label text="Edificio" styleClass="etichetta-modulo"/>
                     <Label text=" *" styleClass="asterisco"/>
                 </HBox>
-                <TextField fx:id="edificio" styleClass="campo" promptText="es. E1"/>
+                <ComboBox fx:id="edificio" styleClass="campo-modulo" maxWidth="Infinity"
+                          promptText="Scegli" visibleRowCount="8"/>
                 <Label fx:id="erroreEdificio" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
+                <Label fx:id="aiutoEdificio" styleClass="aiuto-campo" wrapText="true" visible="false" managed="false"/>
             </VBox>
             <VBox spacing="6" GridPane.columnIndex="1" minWidth="0">
                 <HBox>
                     <Label text="Piano" styleClass="etichetta-modulo"/>
                     <Label text=" *" styleClass="asterisco"/>
                 </HBox>
-                <TextField fx:id="piano" styleClass="campo" promptText="es. 1"/>
+                <ComboBox fx:id="piano" styleClass="campo-modulo" maxWidth="Infinity"
+                          promptText="Scegli" visibleRowCount="8"/>
                 <Label fx:id="errorePiano" styleClass="messaggio-campo" wrapText="true" visible="false" managed="false"/>
-                <Label fx:id="aiutoPiano" text="Numero intero: 0 è il piano terra." styleClass="aiuto-campo" wrapText="true"/>
+                <Label fx:id="aiutoPiano" text="Scegli prima l'edificio." styleClass="aiuto-campo" wrapText="true"/>
             </VBox>
             <VBox spacing="6" GridPane.columnIndex="2" minWidth="0">
                 <HBox>

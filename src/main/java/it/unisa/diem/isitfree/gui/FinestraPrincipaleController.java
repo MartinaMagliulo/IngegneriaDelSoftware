@@ -2,8 +2,8 @@
  * @file FinestraPrincipaleController.java
  * @brief Definisce la classe FinestraPrincipaleController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.2
+ * @date 13 dicembre 2026
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -258,7 +258,7 @@ public class FinestraPrincipaleController {
         this.gestoreDocenti = gestoreDocenti;
         this.gestorePrenotazioni = gestorePrenotazioni;
         auleController.collega(gestoreAule);
-        docentiController.collega(gestoreDocenti);
+        docentiController.collega(gestoreDocenti, gestorePrenotazioni);
         prenotazioniController.collega(gestorePrenotazioni, gestoreAule, gestoreDocenti);
         mostraAule();
     }

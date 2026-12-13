@@ -2,13 +2,14 @@
  * @file App.java
  * @brief Definisce la classe App, punto di ingresso dell'applicazione.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.2
+ * @date 13 dicembre 2026
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.avvio;
 
 import it.unisa.diem.isitfree.configurazione.Configurazione;
 import it.unisa.diem.isitfree.dominio.Archivio;
+import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.gui.FinestraPrincipaleController;
 import it.unisa.diem.isitfree.notifiche.CompositoreMessaggi;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
@@ -17,6 +18,7 @@ import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.persistenza.jdbc.Database;
 import it.unisa.diem.isitfree.persistenza.jdbc.DepositoAuleJdbc;
 import it.unisa.diem.isitfree.persistenza.jdbc.DepositoDocentiJdbc;
+import it.unisa.diem.isitfree.persistenza.jdbc.DepositoEdificiJdbc;
 import it.unisa.diem.isitfree.persistenza.jdbc.DepositoPrenotazioniJdbc;
 import it.unisa.diem.isitfree.servizi.CaricatoreArchivio;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
@@ -28,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Clock;
+import java.util.List;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -164,7 +167,8 @@ public class App extends Application {
             Clock orologio = Clock.systemDefaultZone();
             ServizioNotifiche notifiche = new ServizioNotifiche(posta, new CompositoreMessaggi(), orologio);
             Archivio archivio = new CaricatoreArchivio(depositoAule, depositoDocenti, depositoPrenotazioni).carica();
-            GestoreAule gestoreAule = new GestoreAule(archivio, depositoAule, notifiche, orologio);
+            List<Edificio> edifici = new DepositoEdificiJdbc(database).caricaTutti();
+            GestoreAule gestoreAule = new GestoreAule(archivio, edifici, depositoAule, notifiche, orologio);
             GestoreDocenti gestoreDocenti = new GestoreDocenti(archivio, depositoDocenti);
             GestorePrenotazioni gestorePrenotazioni =
                     new GestorePrenotazioni(archivio, depositoPrenotazioni, notifiche, orologio);

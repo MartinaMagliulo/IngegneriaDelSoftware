@@ -2,16 +2,18 @@
  * @file ModuloAulaController.java
  * @brief Definisce la classe ModuloAulaController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.2
+ * @date 13 dicembre 2026
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.gui;
 
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
+import it.unisa.diem.isitfree.servizi.EsitoModificaAula;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.util.Formati;
 import java.io.IOException;
@@ -33,6 +35,7 @@ import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
@@ -45,12 +48,16 @@ import javafx.stage.Stage;
 /**
  * @brief Controller del modulo di inserimento e modifica di un'aula (UC1, UC2, IU2.1).
  *
- * Converte i testi digitati con it.unisa.diem.isitfree.util.Formati, chiama
- * GestoreAule e, se riceve un errore, indica il campo errato e il motivo
- * (IU2.2). Dopo una modifica che rimuove dotazioni propone l'avviso ai
- * docenti tramite AvvisoStrumentazioneController (UC16).
+ * Guida la scrittura del codice e del nome con CampiAula (IU2.7, IU2.8),
+ * fa scegliere edificio e piano da due elenchi (IU2.5, IU2.6), converte la
+ * capienza con it.unisa.diem.isitfree.util.Formati, chiama GestoreAule e, se
+ * riceve un errore, indica il campo errato e il motivo (IU2.2). Se una
+ * modifica rimuove o aggiunge dotazioni mentre esistono prenotazioni future,
+ * il modulo propone all'Operatore l'invio dell'avviso ai docenti tramite
+ * AvvisoStrumentazioneController (UC16, UC18).
  *
  * @see GestoreAule
+ * @see CampiAula
  * @see AuleController
  * @see AvvisoStrumentazioneController
  */
@@ -74,8 +81,9 @@ public class ModuloAulaController {
     /** @brief Titolo del riquadro d'errore del modulo di modifica. */
     private static final String ERRORE_MODIFICA = "Impossibile salvare le modifiche";
 
-    /** @brief Suggerimento del codice nel modulo di inserimento. */
-    private static final String AIUTO_CODICE_NUOVA = "Univoco. Non si potrà modificare dopo il salvataggio.";
+    /** @brief Suggerimento del codice nel modulo di inserimento (IU2.7). */
+    private static final String AIUTO_CODICE_NUOVA =
+            "Univoco, nella forma E1-103: il trattino si scrive da solo. Non si potrà modificare.";
 
     /** @brief Suggerimento del codice nel modulo di modifica (FI1.4). */
     private static final String AIUTO_CODICE_MODIFICA = "Identifica l'aula: non si può modificare.";
@@ -104,8 +112,20 @@ public class ModuloAulaController {
     /** @brief Motivo di un campo obbligatorio lasciato vuoto. */
     private static final String MOTIVO_OBBLIGATORIO = "campo obbligatorio";
 
-    /** @brief Motivo di un piano che non è un numero intero (FI1.12). */
-    private static final String MOTIVO_PIANO = "inserire un numero intero";
+    /** @brief Motivo di un piano non scelto perché manca l'edificio (IU2.6). */
+    private static final String MOTIVO_PIANO_SENZA_EDIFICIO = "scegliere prima l'edificio";
+
+    /** @brief Suggerimento del piano finché l'edificio non è scelto (IU2.6). */
+    private static final String AIUTO_PIANO_SENZA_EDIFICIO = "Scegli prima l'edificio.";
+
+    /** @brief Suggerimento del piano con l'edificio scelto: codice, piano più basso e più alto. */
+    private static final String AIUTO_PIANO_EDIFICIO = "L'edificio %s ha i piani da %d a %d.";
+
+    /** @brief Suggerimento del piano di un'aula registrata su un piano che l'edificio non ha. */
+    private static final String AIUTO_PIANO_ASSENTE = "Il piano %d non è tra quelli dell'edificio: scegline uno.";
+
+    /** @brief Suggerimento dell'edificio di un'aula registrata con un edificio non in elenco (FI1.22). */
+    private static final String AIUTO_EDIFICIO_ASSENTE = "\"%s\" non è tra gli edifici registrati: scegline uno.";
 
     /** @brief Motivo di una capienza che non è un numero intero positivo (FI1.13). */
     private static final String MOTIVO_CAPIENZA = "inserire un numero intero maggiore di zero";
@@ -200,15 +220,18 @@ public class ModuloAulaController {
     /** @brief Errore del nome. */
     @FXML
     private Label erroreNome;
-    /** @brief Edificio dell'aula. */
+    /** @brief Elenco degli edifici registrati (IU2.5). */
     @FXML
-    private TextField edificio;
+    private ComboBox<Edificio> edificio;
     /** @brief Errore dell'edificio. */
     @FXML
     private Label erroreEdificio;
-    /** @brief Piano dell'aula. */
+    /** @brief Suggerimento dell'edificio, mostrato se l'aula in modifica ha un edificio non in elenco. */
     @FXML
-    private TextField piano;
+    private Label aiutoEdificio;
+    /** @brief Elenco dei piani dell'edificio scelto (IU2.6). */
+    @FXML
+    private ComboBox<Integer> piano;
     /** @brief Errore del piano. */
     @FXML
     private Label errorePiano;
@@ -238,9 +261,14 @@ public class ModuloAulaController {
     private SVGPath iconaConferma;
 
     /**
-     * @brief Crea le caselle della strumentazione, due per riga.
+     * @brief Crea le caselle della strumentazione, due per riga, e prepara i campi guidati.
      *
-     * È chiamato da JavaFX dopo il caricamento del file FXML.
+     * Il codice prende la forma E1-103 mentre l'Operatore scrive (IU2.7), il
+     * nome l'iniziale maiuscola (IU2.8); l'elenco dei piani segue l'edificio
+     * scelto (IU2.6). È chiamato da JavaFX dopo il caricamento del file FXML.
+     *
+     * @see CampiAula#guidaCodice(TextField)
+     * @see CampiAula#guidaNome(TextField)
      */
     @FXML
     private void initialize() {
@@ -248,12 +276,20 @@ public class ModuloAulaController {
         for (int i = 0; i < dotazioni.length; i++) {
             grigliaDotazioni.add(creaCasella(dotazioni[i]), i % 2, i / 2);
         }
+        CampiAula.guidaCodice(codice);
+        CampiAula.guidaNome(nome);
+        Dialoghi.descriviScelte(edificio, CampiAula::descriviEdificio, null);
+        Dialoghi.descriviScelte(piano, CampiAula::descriviPiano, null);
+        edificio.valueProperty().addListener((o, prima, ora) -> aggiornaPiani(ora));
+        aggiornaPiani(null);
     }
 
     /**
      * @brief Collega il controller alla logica applicativa.
      *
-     * Carica anche la finestra della proposta di avviso (UC16).
+     * Riempie l'elenco degli edifici con quelli registrati, che l'Operatore
+     * non può modificare (IU2.5), e carica la finestra della proposta di
+     * avviso (UC16).
      *
      * @pre `gestore != null`
      *
@@ -262,6 +298,7 @@ public class ModuloAulaController {
      */
     public void collega(GestoreAule gestore) {
         this.gestore = gestore;
+        edificio.getItems().setAll(gestore.getEdifici());
         FXMLLoader caricatore = new FXMLLoader(ModuloAulaController.class.getResource(FXML_AVVISO));
         try {
             caricatore.load();
@@ -299,10 +336,12 @@ public class ModuloAulaController {
     /**
      * @brief Apre il modulo con i dati di un'aula esistente, per modificarla.
      *
-     * Il codice è mostrato ma non è modificabile (FI1.4, IU2.4). "Salva
-     * modifiche" resta disattivato finché i campi e la strumentazione sono
-     * quelli dell'aula. Il metodo ritorna quando l'Operatore ha chiuso il
-     * modulo.
+     * Il codice è mostrato ma non è modificabile (FI1.4, IU2.4). Se l'aula
+     * ha un edificio che non è tra quelli registrati, o un piano che
+     * l'edificio non ha, il campo resta da scegliere e un suggerimento lo
+     * spiega (FI1.22, FI1.23). "Salva modifiche" resta disattivato finché i
+     * campi e la strumentazione sono quelli dell'aula. Il metodo ritorna
+     * quando l'Operatore ha chiuso il modulo.
      *
      * @pre `aula != null`
      *
@@ -319,15 +358,13 @@ public class ModuloAulaController {
         Dialoghi.mostra(descrizioneModifica, true);
         codiceIntestazione.setText(aula.getCodice());
         nomeIntestazione.setText(aula.getNome());
-        codice.setText(aula.getCodice());
         codice.setVisible(false);
         codiceBloccato.setVisible(true);
         codiceFisso.setText(aula.getCodice());
         Dialoghi.mostra(asteriscoCodice, false);
         aiutoCodice.setText(AIUTO_CODICE_MODIFICA);
         nome.setText(aula.getNome());
-        edificio.setText(aula.getEdificio());
-        piano.setText(String.valueOf(aula.getPiano()));
+        mostraEdificioDi(aula);
         capienza.setText(String.valueOf(aula.getCapienza()));
         for (Map.Entry<Dotazione, CheckBox> voce : caselle.entrySet()) {
             voce.getValue().setSelected(aula.getDotazioni().contains(voce.getKey()));
@@ -335,7 +372,7 @@ public class ModuloAulaController {
         conferma.setText(PULSANTE_MODIFICA);
         iconaConferma.setContent(Dialoghi.ICONA_SPUNTA);
         List<ObservableValue<?>> valori = new ArrayList<>(Arrays.asList(nome.textProperty(),
-                edificio.textProperty(), piano.textProperty(), capienza.textProperty()));
+                edificio.valueProperty(), piano.valueProperty(), capienza.textProperty()));
         for (CheckBox casella : caselle.values()) {
             valori.add(casella.selectedProperty());
         }
@@ -346,17 +383,21 @@ public class ModuloAulaController {
     /**
      * @brief Registra i dati del modulo.
      *
-     * Se piano o capienza non sono numeri interi segnala il campo (FI1.12,
-     * FI1.13). Altrimenti chiama `inserisci` o `modifica` del gestore: con
-     * dati non validi mostra campo e motivo e lascia il modulo aperto; con un
-     * errore di salvataggio mostra il messaggio (FI5.8); se tutto riesce
-     * chiude il modulo. Dopo una modifica, se il gestore restituisce un
-     * avviso lo propone all'Operatore e, se accetta, lo fa inviare e mostra
-     * l'esito (UC16).
+     * Se il piano non è scelto o la capienza non è un numero intero segnala
+     * il campo (IU2.6, FI1.13). Altrimenti chiama `inserisci` o `modifica`
+     * del gestore: con dati non validi (es. codice nel formato sbagliato o
+     * nome già usato nell'edificio, FI1.20, FI1.21) mostra campo e motivo e
+     * lascia il modulo aperto; con un errore di salvataggio mostra il
+     * messaggio (FI5.8); se tutto riesce chiude il modulo.
      *
-     * Quando piano o capienza non sono numeri, gli altri campi sono
-     * controllati con le regole di Aula, così l'Operatore vede subito tutti
-     * gli errori; il gestore non è chiamato.
+     * Se la modifica rimuove o aggiunge dotazioni in un'aula con prenotazioni
+     * future, il gestore restituisce le relative proposte di avviso: al termine
+     * il modulo le mostra all'Operatore e, solo se conferma, fa inviare le
+     * e-mail in sottofondo (UC16, UC18).
+     *
+     * Quando piano o capienza mancano, gli altri campi sono controllati con
+     * le regole di Aula, così l'Operatore vede subito tutti gli errori; il
+     * gestore non è chiamato.
      *
      * @see GestoreAule#inserisci
      * @see GestoreAule#modifica
@@ -369,7 +410,11 @@ public class ModuloAulaController {
             return;
         }
         Map<String, String> conversione = new LinkedHashMap<>();
-        Integer valorePiano = leggiIntero(piano.getText(), CAMPO_PIANO, MOTIVO_PIANO, conversione);
+        Integer valorePiano = piano.getValue();
+        if (valorePiano == null) {
+            conversione.put(CAMPO_PIANO, edificio.getValue() == null ? MOTIVO_PIANO_SENZA_EDIFICIO
+                    : MOTIVO_OBBLIGATORIO);
+        }
         Integer valoreCapienza = leggiIntero(capienza.getText(), CAMPO_CAPIENZA, MOTIVO_CAPIENZA,
                 conversione);
         Set<Dotazione> dotazioni = dotazioniSpuntate();
@@ -377,22 +422,18 @@ public class ModuloAulaController {
             mostraErrori(unisciControlli(conversione, valorePiano, valoreCapienza, dotazioni));
             return;
         }
+        final String sceltoEdificio = codiceEdificio();
         try {
-            if (aulaInModifica == null) {
-                Aula nuova = gestore.inserisci(codice.getText(), nome.getText(), edificio.getText(),
+            if (aulaInModifica != null) {
+                Aula aula = aulaInModifica;
+                EsitoModificaAula esito = gestore.modifica(aula, nome.getText(), sceltoEdificio,
+                        valorePiano, valoreCapienza, dotazioni);
+                modificata(aula, esito);
+            } else {
+                Aula nuova = gestore.inserisci(codice.getText(), nome.getText(), sceltoEdificio,
                         valorePiano, valoreCapienza, dotazioni);
                 chiudi(nuova);
                 Dialoghi.avviso(AULA_AGGIUNTA, nuova.getCodice() + PUNTO + nuova.getNome() + SALVATA);
-            } else {
-                Aula aula = aulaInModifica;
-                Optional<AvvisoStrumentazione> avviso = gestore.modifica(aula, nome.getText(),
-                        edificio.getText(), valorePiano, valoreCapienza, dotazioni);
-                chiudi(aula);
-                Dialoghi.avviso(MODIFICHE_SALVATE, aula.getCodice() + PUNTO + aula.getNome() + AGGIORNATA);
-                if (avviso.isPresent()) {
-                    AvvisoStrumentazione proposta = avviso.get();
-                    Platform.runLater(() -> proponiAvviso(proposta));
-                }
             }
         } catch (DatiNonValidiException e) {
             mostraErrori(e.getErrori());
@@ -430,8 +471,9 @@ public class ModuloAulaController {
         Dialoghi.confermaSempre(conferma);
         codice.clear();
         nome.clear();
-        edificio.clear();
-        piano.clear();
+        edificio.setValue(null);
+        piano.setValue(null);
+        nascondiAiutoEdificio();
         capienza.clear();
         for (CheckBox casella : caselle.values()) {
             casella.setSelected(false);
@@ -464,16 +506,121 @@ public class ModuloAulaController {
     }
 
     /**
-     * @brief Propone l'avviso ai docenti e, se l'Operatore accetta, lo fa inviare in sottofondo (UC16).
+     * @brief Conclude una modifica riuscita: chiude il modulo, conferma e propone gli eventuali avvisi.
      *
-     * @param[in] avviso Proposta restituita dal gestore.
+     * Se la modifica ha rimosso e/o aggiunto dotazioni in un'aula con
+     * prenotazioni future, propone in sequenza ciascun avviso all'Operatore
+     * (UC16, UC18), attendendo la conclusione di un eventuale invio prima di
+     * aprire la proposta successiva.
+     *
+     * @param[in] aula Aula modificata.
+     * @param[in] esito Proposte di avviso restituite dal gestore.
      */
-    private void proponiAvviso(final AvvisoStrumentazione avviso) {
-        if (!avvisoController.chiedi(avviso)) {
+    private void modificata(Aula aula, EsitoModificaAula esito) {
+        chiudi(aula);
+        Dialoghi.avviso(MODIFICHE_SALVATE, aula.getCodice() + PUNTO + aula.getNome() + AGGIORNATA);
+        final List<AvvisoStrumentazione> avvisi = new ArrayList<>();
+        esito.getAvvisoPerdita().ifPresent(avvisi::add);
+        esito.getAvvisoNuovaStrumentazione().ifPresent(avvisi::add);
+        if (!avvisi.isEmpty()) {
+            Platform.runLater(() -> proponiAvvisi(avvisi, 0));
+        }
+    }
+
+    /**
+     * @brief Restituisce il codice dell'edificio scelto.
+     *
+     * @return Il codice, oppure il testo vuoto se nessun edificio è scelto.
+     */
+    private String codiceEdificio() {
+        Edificio scelto = edificio.getValue();
+        return scelto != null ? scelto.getCodice() : "";
+    }
+
+    /**
+     * @brief Mostra edificio e piano dell'aula in modifica, se sono tra quelli registrati.
+     *
+     * Un edificio non in elenco, o un piano che l'edificio non ha, resta da
+     * scegliere e il suggerimento sotto il campo lo spiega (FI1.22, FI1.23).
+     *
+     * @param[in] aula Aula in modifica.
+     */
+    private void mostraEdificioDi(Aula aula) {
+        Optional<Edificio> registrato = gestore != null
+                ? gestore.trovaEdificio(aula.getEdificio()) : Optional.<Edificio>empty();
+        if (!registrato.isPresent()) {
+            edificio.setValue(null);
+            aiutoEdificio.setText(String.format(AIUTO_EDIFICIO_ASSENTE, aula.getEdificio()));
+            Dialoghi.mostra(aiutoEdificio, true);
             return;
         }
-        Dialoghi.inSottofondo(() -> gestore.inviaAvviso(avviso), Dialoghi::esitoInvio,
-            Dialoghi::erroreImprevisto);
+        edificio.setValue(registrato.get());
+        if (registrato.get().haPiano(aula.getPiano())) {
+            piano.setValue(aula.getPiano());
+        } else {
+            piano.setValue(null);
+            aiutoPiano.setText(String.format(AIUTO_PIANO_ASSENTE, aula.getPiano()));
+        }
+    }
+
+    /**
+     * @brief Riempie l'elenco dei piani con quelli dell'edificio scelto (IU2.6).
+     *
+     * Senza edificio l'elenco è vuoto e disattivato. Il piano già scelto
+     * resta se anche il nuovo edificio lo ha.
+     *
+     * @param[in] scelto Edificio scelto, oppure `null`.
+     */
+    private void aggiornaPiani(Edificio scelto) {
+        Integer attuale = piano.getValue();
+        if (scelto == null) {
+            piano.getItems().clear();
+            piano.setValue(null);
+            piano.setDisable(true);
+            aiutoPiano.setText(AIUTO_PIANO_SENZA_EDIFICIO);
+            return;
+        }
+        piano.getItems().setAll(scelto.getPiani());
+        piano.setValue(attuale != null && scelto.haPiano(attuale) ? attuale : null);
+        piano.setDisable(false);
+        aiutoPiano.setText(String.format(AIUTO_PIANO_EDIFICIO, scelto.getCodice(),
+                scelto.getPianoMinimo(), scelto.getPianoMassimo()));
+        nascondiAiutoEdificio();
+    }
+
+    /**
+     * @brief Toglie il suggerimento dell'edificio non in elenco, che non serve più.
+     */
+    private void nascondiAiutoEdificio() {
+        aiutoEdificio.setText("");
+        Dialoghi.mostra(aiutoEdificio, false);
+    }
+
+    /**
+     * @brief Propone in sequenza gli avvisi ai docenti e, per ciascuno accettato, lo fa inviare in sottofondo (UC16, UC18).
+     *
+     * @param[in] avvisi Proposte restituite dal gestore.
+     * @param[in] indice Posizione della proposta da mostrare.
+     */
+    private void proponiAvvisi(final List<AvvisoStrumentazione> avvisi, final int indice) {
+        if (indice >= avvisi.size()) {
+            return;
+        }
+        final AvvisoStrumentazione avviso = avvisi.get(indice);
+        final Runnable prossimo = () -> proponiAvvisi(avvisi, indice + 1);
+        if (!avvisoController.chiedi(avviso)) {
+            prossimo.run();
+            return;
+        }
+        Dialoghi.inSottofondo(() -> gestore.inviaAvviso(avviso),
+            esito -> {
+                Dialoghi.esitoInvio(esito);
+                prossimo.run();
+            },
+            causa -> {
+                Dialoghi.erroreImprevisto(causa);
+                prossimo.run();
+            });
     }
 
     /**
@@ -514,7 +661,8 @@ public class ModuloAulaController {
             Integer valoreCapienza, Set<Dotazione> dotazioni) {
         Map<String, String> dominio = new HashMap<>();
         try {
-            new Aula(codice.getText(), nome.getText(), edificio.getText(),
+            new Aula(aulaInModifica != null ? aulaInModifica.getCodice() : codice.getText(), nome.getText(),
+                    codiceEdificio(),
                     valorePiano != null ? valorePiano : PIANO_DI_PROVA,
                     valoreCapienza != null ? valoreCapienza : CAPIENZA_DI_PROVA, dotazioni);
         } catch (DatiNonValidiException e) {
@@ -543,7 +691,8 @@ public class ModuloAulaController {
         Dialoghi.segnaCampo(inModifica ? codiceBloccato : codice, erroreCodice, aiutoCodice,
                 errori.get(CAMPO_CODICE));
         Dialoghi.segnaCampo(nome, erroreNome, null, errori.get(CAMPO_NOME));
-        Dialoghi.segnaCampo(edificio, erroreEdificio, null, errori.get(CAMPO_EDIFICIO));
+        Dialoghi.segnaCampo(edificio, erroreEdificio, aiutoEdificio.getText().isEmpty() ? null : aiutoEdificio,
+                errori.get(CAMPO_EDIFICIO));
         Dialoghi.segnaCampo(piano, errorePiano, aiutoPiano, errori.get(CAMPO_PIANO));
         Dialoghi.segnaCampo(campoCapienza, erroreCapienza, null, errori.get(CAMPO_CAPIENZA));
         Dialoghi.segnaCampo(grigliaDotazioni, erroreDotazioni, null, errori.get(CAMPO_DOTAZIONI));

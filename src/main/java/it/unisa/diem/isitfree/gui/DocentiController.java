@@ -2,23 +2,31 @@
  * @file DocentiController.java
  * @brief Definisce la classe DocentiController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.gui;
 
 import it.unisa.diem.isitfree.dominio.CriteriDocenti;
 import it.unisa.diem.isitfree.dominio.Docente;
+import it.unisa.diem.isitfree.dominio.Prenotazione;
+import it.unisa.diem.isitfree.notifiche.EsitoInvio;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
+import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
 import it.unisa.diem.isitfree.servizi.OperazioneNonConsentitaException;
+import it.unisa.diem.isitfree.util.Formati;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
@@ -41,9 +49,12 @@ import javafx.scene.shape.Circle;
  * @brief Controller della sezione Docenti: elenco, ricerca e comandi (UC5-UC8).
  *
  * Legge i campi di ricerca, chiama GestoreDocenti e mostra il risultato o
- * l'errore ricevuto. Non contiene regole.
+ * l'errore ricevuto. Quando un docente da eliminare ha prenotazioni, le
+ * elenca e, su richiesta, le fa cancellare da GestorePrenotazioni prima di
+ * eliminare il docente (FI2.14, FI2.15). Non contiene regole.
  *
  * @see GestoreDocenti
+ * @see GestorePrenotazioni
  * @see CriteriDocenti
  * @see ModuloDocenteController
  * @see Dialoghi
@@ -97,16 +108,51 @@ public class DocentiController {
     /** @brief Pulsante della conferma di eliminazione. */
     private static final String PULSANTE_ELIMINA = "Elimina docente";
 
-    /** @brief Titolo del dialogo di blocco (FI2.13). */
-    private static final String TITOLO_BLOCCO = "Impossibile eliminare il docente";
+    /** @brief Titolo del dialogo di blocco (FI2.13, IU4.4). */
+    private static final String TITOLO_BLOCCO = "Il docente ha prenotazioni associate";
 
     /** @brief Descrizione del dialogo di blocco. */
-    private static final String DESCRIZIONE_BLOCCO = "Al docente sono associate prenotazioni, passate o "
-            + "future: finché esistono, il docente non si può eliminare.";
+    private static final String DESCRIZIONE_BLOCCO = "Finché ha prenotazioni, passate o future, il docente "
+            + "non si può eliminare. Puoi eliminarle tutte qui e procedere poi all'eliminazione del docente.";
 
-    /** @brief Suggerimento del dialogo di blocco. */
-    private static final String NOTA_BLOCCO =
-            "Per eliminare il docente, cancella prima le sue prenotazioni dalla sezione Prenotazioni.";
+    /** @brief Nota del dialogo di blocco: numero delle prenotazioni non ancora iniziate (FI6.17). */
+    private static final String NOTA_BLOCCO = "Tutte le prenotazioni elencate saranno cancellate. Per le %d "
+            + "non ancora iniziate il docente riceverà un'e-mail di cancellazione. Al termine potrai "
+            + "confermare l'eliminazione del docente. L'operazione non si può annullare.";
+
+    /** @brief Nota del dialogo di blocco con una sola prenotazione non ancora iniziata. */
+    private static final String NOTA_BLOCCO_UNA = "Tutte le prenotazioni elencate saranno cancellate. Per "
+            + "quella non ancora iniziata il docente riceverà un'e-mail di cancellazione. Al termine "
+            + "potrai confermare l'eliminazione del docente. L'operazione non si può annullare.";
+
+    /** @brief Nota del dialogo di blocco quando tutte le prenotazioni sono già iniziate o passate. */
+    private static final String NOTA_BLOCCO_PASSATE = "Tutte le prenotazioni elencate, già passate, saranno "
+            + "cancellate. Al termine potrai confermare l'eliminazione del docente. L'operazione non si può "
+            + "annullare.";
+
+    /** @brief Pulsante del dialogo di blocco (FI2.15). */
+    private static final String PULSANTE_ELIMINA_PRENOTAZIONI = "Elimina tutte le prenotazioni";
+
+    /** @brief Titolo dell'avviso dopo la cancellazione delle prenotazioni del docente. */
+    private static final String PRENOTAZIONI_ELIMINATE = "Prenotazioni eliminate";
+
+    /** @brief Testo dell'avviso dopo la cancellazione delle prenotazioni del docente. */
+    private static final String PRENOTAZIONI_RIMOSSE = "Le prenotazioni di %s sono state cancellate.";
+
+    /** @brief Titolo dell'errore quando le prenotazioni non si sono potute cancellare. */
+    private static final String ERRORE_PRENOTAZIONI = "Impossibile cancellare le prenotazioni";
+
+    /** @brief Intestazioni delle colonne della tabellina delle prenotazioni. */
+    private static final String[] COLONNE_PRENOTAZIONI = {"Data", "Orario", "Aula", "Attività"};
+
+    /** @brief Larghezze preferite delle colonne della tabellina delle prenotazioni. */
+    private static final double[] LARGHEZZE_PRENOTAZIONI = {130, 110, 80, 200};
+
+    /** @brief Righe della tabellina visibili senza scorrere. */
+    private static final int RIGHE_VISIBILI = 5;
+
+    /** @brief Altezza di una riga e dell'intestazione della tabellina (classe `tabella-compatta`). */
+    private static final double ALTEZZA_RIGA = 34;
 
     /** @brief Valore della riga "Prenotazioni" di un docente eliminabile. */
     private static final String NESSUNA_ASSOCIATA = "Nessuna associata";
@@ -131,6 +177,8 @@ public class DocentiController {
     private static final double[] PESI_BANDA = {1, 1, 1.4};
 
     private GestoreDocenti gestore;
+    /** @brief Gestore delle prenotazioni, per cancellare quelle del docente da eliminare. */
+    private GestorePrenotazioni gestorePrenotazioni;
     private CriteriDocenti criteri;
     private ModuloDocenteController modulo;
 
@@ -230,14 +278,17 @@ public class DocentiController {
     /**
      * @brief Collega il controller alla logica applicativa.
      *
-     * @pre `gestore != null`
+     * @pre `gestore != null && gestorePrenotazioni != null`
      * @post I criteri di ricerca sono vuoti e l'elenco mostra tutti i docenti.
      *
      * @param[in] gestore Gestore della sezione Docenti.
+     * @param[in] gestorePrenotazioni Gestore delle prenotazioni, per cancellare
+     *            quelle di un docente prima di eliminarlo (FI2.15).
      * @see FinestraPrincipaleController#avvia
      */
-    public void collega(GestoreDocenti gestore) {
+    public void collega(GestoreDocenti gestore, GestorePrenotazioni gestorePrenotazioni) {
         this.gestore = gestore;
+        this.gestorePrenotazioni = gestorePrenotazioni;
         this.criteri = new CriteriDocenti();
         FXMLLoader caricatore = new FXMLLoader(DocentiController.class.getResource(FXML_MODULO));
         try {
@@ -321,14 +372,18 @@ public class DocentiController {
     /**
      * @brief Elimina il docente selezionato, dopo i controlli e la conferma (UC7).
      *
-     * Chiede al gestore quante prenotazioni ha il docente: se ne ha, mostra
-     * il numero e non procede (FI2.13); altrimenti chiede conferma (IU4.1) e,
-     * se l'Operatore conferma, chiama il gestore e aggiorna l'elenco. Un
-     * errore di salvataggio è mostrato con Dialoghi#errore(String).
+     * Chiede al gestore quante prenotazioni ha il docente: se ne ha, non lo
+     * elimina e mostra il numero con l'elenco delle prenotazioni (FI2.13,
+     * FI2.14, IU4.4), offrendo un pulsante per cancellarle tutte con un clic
+     * (FI2.15) e aprire poi la schermata di conferma dell'eliminazione del
+     * docente; se invece non ha prenotazioni apre direttamente quella
+     * schermata (IU4.1). Un errore di salvataggio è mostrato con
+     * Dialoghi#errore(String).
      *
      * @see GestoreDocenti#contaPrenotazioni(Docente)
      * @see GestoreDocenti#elimina(Docente)
-     * @see Dialoghi#conferma(String)
+     * @see #proponiEliminazionePrenotazioni(Docente)
+     * @see #confermaEdEliminaDocente(Docente)
      */
     @FXML
     public void onElimina() {
@@ -338,26 +393,10 @@ public class DocentiController {
         }
         int prenotazioni = gestore.contaPrenotazioni(docente);
         if (prenotazioni > 0) {
-            Dialoghi.blocco(TITOLO_BLOCCO, DESCRIZIONE_BLOCCO, datiDocente(docente), prenotazioni, NOTA_BLOCCO);
+            proponiEliminazionePrenotazioni(docente);
             return;
         }
-        Map<String, Node> dati = datiDocente(docente);
-        Circle pallino = new Circle(4);
-        pallino.getStyleClass().add("pallino-successo");
-        HBox libero = new HBox(8, pallino, Dialoghi.valore(NESSUNA_ASSOCIATA, "valore-successo"));
-        libero.setAlignment(Pos.CENTER_LEFT);
-        dati.put(ETICHETTA_PRENOTAZIONI, libero);
-        if (!Dialoghi.confermaEliminazione(TITOLO_ELIMINA, DESCRIZIONE_ELIMINA, dati, PULSANTE_ELIMINA)) {
-            return;
-        }
-        try {
-            gestore.elimina(docente);
-            Dialoghi.avviso(DOCENTE_ELIMINATO, nomeCompleto(docente) + RIMOSSO);
-        } catch (OperazioneNonConsentitaException | PersistenzaException e) {
-            Dialoghi.errore(e.getMessage());
-        }
-        aggiornaElenco();
-        notificaCambiamento();
+        confermaEdEliminaDocente(docente);
     }
 
     /**
@@ -381,6 +420,148 @@ public class DocentiController {
     }
 
     // ------------------------------------------------------------ parti private
+
+    /**
+     * @brief Mostra le prenotazioni del docente e, se l'Operatore lo chiede, le cancella tutte per poi aprire la conferma di eliminazione del docente (FI2.14, FI2.15).
+     *
+     * La cancellazione delle prenotazioni gira in sottofondo, perché il
+     * gestore invia al docente l'e-mail con quelle non ancora iniziate
+     * (FI6.17). Al termine l'archivio e i contatori sono aggiornati, viene
+     * mostrato l'esito dell'e-mail e si apre la stessa schermata di conferma
+     * usata per un docente senza prenotazioni (IU4.1).
+     *
+     * @param[in] docente Docente da eliminare, con almeno una prenotazione.
+     * @see GestorePrenotazioni#eliminaTutteDi(Docente)
+     * @see Dialoghi#bloccoConEliminazione
+     * @see #confermaEdEliminaDocente(Docente)
+     */
+    private void proponiEliminazionePrenotazioni(final Docente docente) {
+        List<Prenotazione> prenotazioni = gestore.prenotazioniDi(docente);
+        int future = 0;
+        for (Prenotazione prenotazione : prenotazioni) {
+            if (gestorePrenotazioni.modificabile(prenotazione)) {
+                future++;
+            }
+        }
+        String nota = future == 0 ? NOTA_BLOCCO_PASSATE
+                : future == 1 ? NOTA_BLOCCO_UNA : String.format(NOTA_BLOCCO, future);
+        if (!Dialoghi.bloccoConEliminazione(TITOLO_BLOCCO, DESCRIZIONE_BLOCCO, datiDocente(docente),
+                prenotazioni.size(), tabellaPrenotazioni(prenotazioni), nota,
+                PULSANTE_ELIMINA_PRENOTAZIONI)) {
+            return;
+        }
+        Dialoghi.inSottofondo(() -> gestorePrenotazioni.eliminaTutteDi(docente),
+            esito -> dopoEliminazionePrenotazioni(docente, esito),
+            causa -> {
+                if (causa instanceof PersistenzaException) {
+                    Dialoghi.errore(ERRORE_PRENOTAZIONI, causa.getMessage());
+                } else {
+                    Dialoghi.erroreImprevisto(causa);
+                }
+                aggiornaElenco();
+                notificaCambiamento();
+            });
+    }
+
+    /**
+     * @brief Aggiorna i contatori, mostra l'esito dell'e-mail e apre la conferma di eliminazione del docente.
+     *
+     * @param[in] docente Docente da eliminare, ormai senza prenotazioni.
+     * @param[in] esito Esito dell'e-mail di cancellazione inviata al docente.
+     */
+    private void dopoEliminazionePrenotazioni(final Docente docente, final EsitoInvio esito) {
+        aggiornaElenco();
+        notificaCambiamento();
+        Dialoghi.avviso(PRENOTAZIONI_ELIMINATE,
+                String.format(PRENOTAZIONI_RIMOSSE, nomeCompleto(docente)));
+        Platform.runLater(() -> {
+            Dialoghi.esitoInvio(esito);
+            confermaEdEliminaDocente(docente);
+        });
+    }
+
+    /**
+     * @brief Mostra la schermata di conferma di un docente senza prenotazioni e, se confermato, lo elimina (UC7, IU4.1).
+     *
+     * È usata sia direttamente quando il docente non ha prenotazioni associate,
+     * sia dopo la cancellazione in blocco di tutte le sue prenotazioni
+     * (FI2.15).
+     *
+     * @param[in] docente Docente privo di prenotazioni associate.
+     * @see GestoreDocenti#elimina(Docente)
+     */
+    private void confermaEdEliminaDocente(Docente docente) {
+        Map<String, Node> dati = datiDocente(docente);
+        Circle pallino = new Circle(4);
+        pallino.getStyleClass().add("pallino-successo");
+        HBox libero = new HBox(8, pallino, Dialoghi.valore(NESSUNA_ASSOCIATA, "valore-successo"));
+        libero.setAlignment(Pos.CENTER_LEFT);
+        dati.put(ETICHETTA_PRENOTAZIONI, libero);
+        if (!Dialoghi.confermaEliminazione(TITOLO_ELIMINA, DESCRIZIONE_ELIMINA, dati, PULSANTE_ELIMINA)) {
+            return;
+        }
+        try {
+            gestore.elimina(docente);
+            Dialoghi.avviso(DOCENTE_ELIMINATO, nomeCompleto(docente) + RIMOSSO);
+        } catch (OperazioneNonConsentitaException | PersistenzaException e) {
+            Dialoghi.errore(e.getMessage());
+        }
+        aggiornaElenco();
+        notificaCambiamento();
+    }
+
+    /**
+     * @brief Costruisce la tabellina delle prenotazioni di un docente (IU4.4).
+     *
+     * Colonne Data, Orario, Aula e Attività; le prenotazioni già iniziate o
+     * passate sono in grigio. Senza scorrere si vedono al più RIGHE_VISIBILI
+     * righe.
+     *
+     * @param[in] prenotazioni Prenotazioni del docente, in ordine cronologico.
+     * @return La tabellina, in un riquadro con il bordo.
+     */
+    private Node tabellaPrenotazioni(List<Prenotazione> prenotazioni) {
+        TableView<Prenotazione> elenco = new TableView<>(FXCollections.observableArrayList(prenotazioni));
+        elenco.getStyleClass().addAll("tabella", "tabella-compatta");
+        elenco.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        elenco.setFixedCellSize(ALTEZZA_RIGA);
+        elenco.setFocusTraversable(false);
+        List<Function<Prenotazione, String>> testi = Arrays.<Function<Prenotazione, String>>asList(
+            p -> Dialoghi.giornoBreve(p.getIntervallo().getData()) + SPAZIO + Formati.data(p.getIntervallo().getData()),
+            p -> Dialoghi.orario(p.getIntervallo()),
+            p -> p.getAula().getCodice(),
+            Prenotazione::getDenominazione);
+        for (int i = 0; i < COLONNE_PRENOTAZIONI.length; i++) {
+            final Function<Prenotazione, String> testo = testi.get(i);
+            TableColumn<Prenotazione, String> colonna = new TableColumn<>(COLONNE_PRENOTAZIONI[i]);
+            colonna.setCellValueFactory(c -> new ReadOnlyStringWrapper(testo.apply(c.getValue())));
+            colonna.setPrefWidth(LARGHEZZE_PRENOTAZIONI[i]);
+            colonna.setSortable(false);
+            colonna.setReorderable(false);
+            if (i == COLONNE_PRENOTAZIONI.length - 1) {
+                colonna.getStyleClass().add("colonna-senza-bordo");
+            }
+            elenco.getColumns().add(colonna);
+        }
+        elenco.setRowFactory(t -> new TableRow<Prenotazione>() {
+            @Override
+            protected void updateItem(Prenotazione p, boolean vuota) {
+                super.updateItem(p, vuota);
+                getStyleClass().remove("passata");
+                if (!vuota && p != null && !gestorePrenotazioni.modificabile(p)) {
+                    getStyleClass().add("passata");
+                }
+            }
+        });
+        double altezza = ALTEZZA_RIGA * (Math.min(prenotazioni.size(), RIGHE_VISIBILI) + 1) + 2;
+        elenco.setMinHeight(altezza);
+        elenco.setPrefHeight(altezza);
+        elenco.setMaxHeight(altezza);
+        VBox riquadro = new VBox(elenco);
+        riquadro.getStyleClass().add("elenco-modale");
+        Dialoghi.arrotonda(riquadro, 8);
+        return riquadro;
+    }
 
     /**
      * @brief Ripete la ricerca, se il cambiamento non è dovuto al controller stesso.

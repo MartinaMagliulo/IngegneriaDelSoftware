@@ -2,8 +2,8 @@
  * @file ServizioNotificheTest.java
  * @brief Test di unità della classe ServizioNotifiche.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Usa il compositore reale, una posta finta e l'orologio fermo su mercoledì
  * 09/12/2026 ore 09:00.
  *
- * Casi di test: UTC27.1–UTC27.16 (modello della lezione 18).
+ * Casi di test: UTC27.1–UTC27.18 (modello della lezione 18).
  */
 public class ServizioNotificheTest {
 
@@ -407,5 +407,64 @@ public class ServizioNotificheTest {
         EsitoInvio esito = servizio.inviaAvvisoStrumentazione(avviso);
         assertEquals(Collections.singletonList(BIANCHI), esito.getNonRaggiunti());
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
+    }
+
+    // -------------------------------------------------- nuova strumentazione
+
+    /**
+     * @brief UTC27.17 Test ServizioNotifiche – Avviso di nuova strumentazione: una e-mail per
+     *        docente (UC18; FI6.15, FI6.16).
+     *
+     * @par Test items
+     * class ServizioNotifiche: inviaAvvisoStrumentazione; class AvvisoStrumentazione:
+     * costruttore; class EsitoInvio: getRaggiunti; class Messaggio: getOggetto, getCorpo
+     * @par Input
+     * avviso di tipo AGGIUNTA per Aula Magna con computer aggiunto, due prenotazioni future di
+     * Rossi e una futura di Bianchi.
+     * @par Oracle
+     * due e-mail, prima a Bianchi poi a Rossi; oggetto di nuova strumentazione; ciascuna elenca
+     * solo le prenotazioni del destinatario.
+     */
+    @Test
+    public void testInviaAvvisoNuovaStrumentazione() {
+        Prenotazione secondaRossi = DatiDiProva.prenotazione(magna, rossi, DatiDiProva.futuro(12, "09:00", "11:00"));
+        Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi,
+                DatiDiProva.futuro(6, "14:00", "16:00"));
+        AvvisoStrumentazione avviso = new AvvisoStrumentazione(magna,
+                AvvisoStrumentazione.Tipo.AGGIUNTA, EnumSet.of(Dotazione.COMPUTER),
+                Arrays.asList(secondaRossi, futura, futuraBianchi));
+        EsitoInvio esito = servizio.inviaAvvisoStrumentazione(avviso);
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), posta.getDestinatari());
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
+        String corpoBianchi = posta.getInviati().get(0).getCorpo();
+        String corpoRossi = posta.getInviati().get(1).getCorpo();
+        assertEquals("Avviso: nuova strumentazione nell'aula E2-001", posta.getInviati().get(1).getOggetto());
+        assertTrue(corpoBianchi.contains("15/12/2026") && !corpoBianchi.contains("14/12/2026"));
+        assertTrue(corpoRossi.contains("14/12/2026") && corpoRossi.contains("21/12/2026"));
+    }
+
+    /**
+     * @brief UTC27.18 Test ServizioNotifiche – Avviso di nuova strumentazione con un docente non
+     *        raggiungibile.
+     *
+     * @par Test items
+     * class ServizioNotifiche: inviaAvvisoStrumentazione; class AvvisoStrumentazione:
+     * costruttore; class EsitoInvio: getNonRaggiunti, getRaggiunti
+     * @par Input
+     * avviso di tipo AGGIUNTA; posta che fallisce per Rossi.
+     * @par Oracle
+     * Rossi non raggiunto, Bianchi raggiunto.
+     */
+    @Test
+    public void testInviaAvvisoNuovaStrumentazioneDocenteNonRaggiunto() {
+        Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi,
+                DatiDiProva.futuro(6, "14:00", "16:00"));
+        AvvisoStrumentazione avviso = new AvvisoStrumentazione(magna,
+                AvvisoStrumentazione.Tipo.AGGIUNTA, EnumSet.of(Dotazione.COMPUTER),
+                Arrays.asList(futura, futuraBianchi));
+        posta.fallisciPer(ROSSI);
+        EsitoInvio esito = servizio.inviaAvvisoStrumentazione(avviso);
+        assertEquals(Collections.singletonList(ROSSI), esito.getNonRaggiunti());
+        assertEquals(Collections.singletonList(BIANCHI), esito.getRaggiunti());
     }
 }

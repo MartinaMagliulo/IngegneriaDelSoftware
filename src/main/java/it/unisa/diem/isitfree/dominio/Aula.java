@@ -2,8 +2,8 @@
  * @file Aula.java
  * @brief Definisce la classe Aula.
  * @author Massimiliano Spadoni
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.dominio;
 
@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * @brief Aula del dipartimento che può essere prenotata (ED1.1, ED1.2).
@@ -32,6 +33,7 @@ import java.util.Set;
  * @invariant L'insieme delle dotazioni non è `null`; può essere vuoto (ED1.2).
  * @invariant `codice` non cambia per tutta la vita dell'oggetto (FI1.4).
  * @see Dotazione
+ * @see Edificio
  * @see Prenotazione
  * @see Archivio
  * @see CriteriAule
@@ -57,6 +59,12 @@ public class Aula {
     /** @brief Motivo di errore per una capienza non maggiore di zero. */
     private static final String MOTIVO_CAPIENZA_NON_POSITIVA =
             "inserire un numero intero maggiore di zero";
+
+    /**
+     * @brief Formato del codice di una nuova aula (FI1.20): lettera maiuscola,
+     *        cifra, trattino e tre cifre (es. `E1-103`).
+     */
+    private static final Pattern FORMATO_CODICE = Pattern.compile("[A-Z][0-9]-[0-9]{3}");
 
     private final String codice;
     private String nome;
@@ -109,6 +117,23 @@ public class Aula {
         this.piano = piano;
         this.capienza = capienza;
         this.dotazioni = copiaNonModificabile(dotazioni);
+    }
+
+    /**
+     * @brief Verifica se un codice ha il formato richiesto per una nuova aula (FI1.20).
+     *
+     * Il formato è: una lettera maiuscola, una cifra, un trattino e tre cifre
+     * (es. `E1-103`). Gli spazi iniziali e finali non contano. Il costruttore
+     * non applica questa regola, perché le aule salvate prima che esistesse
+     * possono avere codici in un altro formato (es. `E2-S01`): la applica
+     * it.unisa.diem.isitfree.servizi.GestoreAule all'inserimento.
+     *
+     * @param[in] codice Codice da controllare; può essere `null`.
+     * @return `true` se il codice ha il formato richiesto, `false` altrimenti
+     *         (anche se `codice` è `null`).
+     */
+    public static boolean codiceNelFormato(String codice) {
+        return codice != null && FORMATO_CODICE.matcher(codice.trim()).matches();
     }
 
     /**
@@ -223,6 +248,43 @@ public class Aula {
         rimosse.addAll(dotazioni);
         rimosse.removeAll(aggiornata.dotazioni);
         return Collections.unmodifiableSet(rimosse);
+    }
+
+    /**
+     * @brief Calcola le dotazioni che l'aula acquisterebbe con una modifica (FI6.15).
+     *
+     * @pre `aggiornata != null`
+     * @post Nessuna delle due aule è modificata.
+     *
+     * @param[in] aggiornata Aula con i dati successivi alla modifica.
+     * @return Le dotazioni presenti in `aggiornata` e assenti in questa aula;
+     *         insieme vuoto se non ne viene aggiunta nessuna.
+     * @see #dotazioniRimosseIn(Aula)
+     */
+    public Set<Dotazione> dotazioniAggiunteIn(Aula aggiornata) {
+        Set<Dotazione> aggiunte = EnumSet.noneOf(Dotazione.class);
+        aggiunte.addAll(aggiornata.dotazioni);
+        aggiunte.removeAll(dotazioni);
+        return Collections.unmodifiableSet(aggiunte);
+    }
+
+    /**
+     * @brief Verifica se un'altra aula ha lo stesso nome nello stesso edificio (FI1.21).
+     *
+     * Nome ed edificio sono confrontati senza distinguere maiuscole e
+     * minuscole. Un'aula non è mai omonima di sé stessa: due oggetti con lo
+     * stesso codice rappresentano la stessa aula.
+     *
+     * @pre `altra != null`
+     *
+     * @param[in] altra Aula da confrontare con questa.
+     * @return `true` se le due aule hanno codici diversi, lo stesso nome e lo
+     *         stesso edificio; `false` altrimenti.
+     * @see #equals(Object)
+     */
+    public boolean omonimaDi(Aula altra) {
+        return !equals(altra) && ConfrontoTesti.uguali(nome, altra.nome)
+                && ConfrontoTesti.uguali(edificio, altra.edificio);
     }
 
     /**

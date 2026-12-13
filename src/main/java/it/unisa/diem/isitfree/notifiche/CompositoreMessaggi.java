@@ -2,8 +2,8 @@
  * @file CompositoreMessaggi.java
  * @brief Definisce la classe CompositoreMessaggi.
  * @author Daniele Iannone
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -89,6 +89,10 @@ public class CompositoreMessaggi {
     private static final String OGGETTO_PERDITA_STRUMENTAZIONE =
             "Avviso: strumentazione rimossa dall'aula %s";
 
+    /** @brief Oggetto dell'avviso di nuova strumentazione: codice dell'aula. */
+    private static final String OGGETTO_NUOVA_STRUMENTAZIONE =
+            "Avviso: nuova strumentazione nell'aula %s";
+
     // ---------------------------------------------------------- introduzioni
 
     /** @brief Introduzione della conferma di una prenotazione singola. */
@@ -126,6 +130,15 @@ public class CompositoreMessaggi {
     /** @brief Titolo dell'elenco delle prenotazioni future nell'avviso. */
     private static final String TITOLO_PRENOTAZIONI_FUTURE =
             "Le Sue prenotazioni future in quest'aula sono:";
+
+    /** @brief Introduzione dell'avviso di nuova strumentazione: descrizione dell'aula. */
+    private static final String INTRO_NUOVA_STRUMENTAZIONE =
+            "la informiamo che nell'aula %s è stata aggiunta la seguente strumentazione:";
+
+    /** @brief Nota finale dell'avviso di nuova strumentazione. */
+    private static final String NOTA_NUOVA_STRUMENTAZIONE = "La nuova strumentazione è "
+            + "disponibile anche per le Sue attività già prenotate in quest'aula: le "
+            + "prenotazioni restano invariate e non è richiesta alcuna azione da parte Sua.";
 
     /** @brief Invito finale dell'avviso di perdita di strumentazione. */
     private static final String INVITO_PERDITA_STRUMENTAZIONE = "Se la strumentazione "
@@ -302,7 +315,7 @@ public class CompositoreMessaggi {
         Aula aula = avviso.getAula();
         StringBuilder rimosse = new StringBuilder(
                 String.format(INTRO_PERDITA_STRUMENTAZIONE, descrizione(aula)));
-        for (Dotazione dotazione : avviso.getDotazioniRimosse()) {
+        for (Dotazione dotazione : avviso.getDotazioni()) {
             rimosse.append(A_CAPO).append(String.format(VOCE, dotazione.getEtichetta()));
         }
         String future = TITOLO_PRENOTAZIONI_FUTURE + A_CAPO
@@ -310,6 +323,38 @@ public class CompositoreMessaggi {
         return new Messaggio(docente.getEmail(),
                 String.format(OGGETTO_PERDITA_STRUMENTAZIONE, aula.getCodice()),
                 corpo(docente, rimosse.toString(), future, INVITO_PERDITA_STRUMENTAZIONE));
+    }
+
+    /**
+     * @brief Scrive l'e-mail che avvisa un docente della nuova strumentazione di un'aula (UC18, FI6.16).
+     *
+     * Il corpo riporta l'aula, le dotazioni aggiunte e l'elenco delle
+     * prenotazioni future del docente in quell'aula.
+     *
+     * @pre `avviso != null && docente != null`
+     * @pre `docente` è presente tra i docenti restituiti da
+     *      `avviso.getDocenti()`.
+     *
+     * @param[in] avviso Dati della modifica dell'aula, comprese le dotazioni
+     *                   aggiunte e le prenotazioni future interessate.
+     * @param[in] docente Docente da informare della nuova strumentazione.
+     * @return Il messaggio indirizzato a `docente`.
+     * @see ServizioNotifiche#inviaAvvisoStrumentazione(AvvisoStrumentazione)
+     * @see AvvisoStrumentazione#prenotazioniDi(Docente)
+     * @see #perditaStrumentazione(AvvisoStrumentazione, Docente)
+     */
+    public Messaggio nuovaStrumentazione(AvvisoStrumentazione avviso, Docente docente) {
+        Aula aula = avviso.getAula();
+        StringBuilder nuove = new StringBuilder(
+                String.format(INTRO_NUOVA_STRUMENTAZIONE, descrizione(aula)));
+        for (Dotazione dotazione : avviso.getDotazioni()) {
+            nuove.append(A_CAPO).append(String.format(VOCE, dotazione.getEtichetta()));
+        }
+        String future = TITOLO_PRENOTAZIONI_FUTURE + A_CAPO
+                + elenco(avviso.prenotazioniDi(docente), this::riga);
+        return new Messaggio(docente.getEmail(),
+                String.format(OGGETTO_NUOVA_STRUMENTAZIONE, aula.getCodice()),
+                corpo(docente, nuove.toString(), future, NOTA_NUOVA_STRUMENTAZIONE));
     }
 
     // ------------------------------------------------------------ parti comuni

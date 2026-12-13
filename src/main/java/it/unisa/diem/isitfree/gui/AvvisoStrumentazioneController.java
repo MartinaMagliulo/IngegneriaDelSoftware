@@ -2,8 +2,8 @@
  * @file AvvisoStrumentazioneController.java
  * @brief Definisce la classe AvvisoStrumentazioneController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -24,15 +24,17 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 /**
- * @brief Controller della finestra che propone l'avviso di perdita di strumentazione (IU4.3).
+ * @brief Controller della finestra che propone l'avviso di variazione della strumentazione (UC16, UC18, IU4.3).
  *
- * Mostra le dotazioni rimosse, i docenti coinvolti e le loro prenotazioni
- * future nell'aula, con i pulsanti "Invia avviso" e "Non inviare". Non invia
- * nulla: riporta solo la scelta dell'Operatore a chi l'ha chiamato.
+ * Mostra le dotazioni rimosse o aggiunte, i docenti coinvolti e le loro
+ * prenotazioni future nell'aula, con i pulsanti "Invia avviso" e
+ * "Non inviare". Non invia nulla: riporta solo la scelta dell'Operatore a chi
+ * l'ha chiamato.
  *
  * @see AvvisoStrumentazione
  * @see ModuloAulaController
@@ -40,12 +42,31 @@ import javafx.stage.Stage;
  */
 public class AvvisoStrumentazioneController {
 
-    /** @brief Inizio della descrizione, prima dell'aula. */
-    private static final String DESCRIZIONE_INIZIO = "Hai rimosso strumentazione dall'aula ";
+    /** @brief Inizio della descrizione per rimozione di strumentazione, prima dell'aula. */
+    private static final String DESCRIZIONE_PERDITA = "Hai rimosso strumentazione dall'aula ";
+
+    /** @brief Inizio della descrizione per aggiunta di strumentazione, prima dell'aula. */
+    private static final String DESCRIZIONE_AGGIUNTA = "Hai aggiunto strumentazione all'aula ";
 
     /** @brief Fine della descrizione, dopo l'aula. */
     private static final String DESCRIZIONE_FINE =
             ". Questi docenti vi hanno prenotazioni non ancora iniziate.";
+
+    /** @brief Etichetta della sezione delle dotazioni rimosse. */
+    private static final String TITOLO_PERDITA = "Strumentazione rimossa";
+
+    /** @brief Etichetta della sezione delle dotazioni aggiunte. */
+    private static final String TITOLO_AGGIUNTA = "Nuova strumentazione";
+
+    /** @brief Nota informativa per perdita di strumentazione. */
+    private static final String NOTA_PERDITA =
+            "Ogni docente riceverà un'e-mail con la strumentazione rimossa e le sue prenotazioni "
+            + "in quest'aula. Le prenotazioni restano valide.";
+
+    /** @brief Nota informativa per nuova strumentazione. */
+    private static final String NOTA_AGGIUNTA =
+            "Ogni docente riceverà un'e-mail con la nuova strumentazione disponibile e le sue "
+            + "prenotazioni in quest'aula. Le prenotazioni restano valide.";
 
     /** @brief Inizio del titolo dell'elenco dei docenti. */
     private static final String DOCENTI_DA_AVVISARE = "Docenti da avvisare (";
@@ -64,10 +85,16 @@ public class AvvisoStrumentazioneController {
     /** @brief Scheda della finestra. */
     @FXML
     private VBox scheda;
+    /** @brief Contenitore dell'icona nell'intestazione (ambra per perdita, verde per aggiunta). */
+    @FXML
+    private StackPane iconaContenitore;
     /** @brief Descrizione con l'aula modificata. */
     @FXML
     private Label descrizione;
-    /** @brief Etichette delle dotazioni rimosse. */
+    /** @brief Etichetta della sezione delle dotazioni rimosse o aggiunte. */
+    @FXML
+    private Label titoloDotazioni;
+    /** @brief Etichette delle dotazioni variate. */
     @FXML
     private FlowPane dotazioni;
     /** @brief Titolo dell'elenco dei docenti, con il loro numero. */
@@ -79,21 +106,26 @@ public class AvvisoStrumentazioneController {
     /** @brief Elenco dei docenti con le loro prenotazioni. */
     @FXML
     private VBox elencoDocenti;
+    /** @brief Nota informativa nel riquadro in fondo al corpo. */
+    @FXML
+    private Label notaBanner;
     /** @brief Pulsante "Invia avviso". */
     @FXML
     private Button invia;
 
     /**
-     * @brief Mostra la proposta di avviso e attende la scelta dell'Operatore (FI6.8).
+     * @brief Mostra la proposta di avviso e attende la scelta dell'Operatore (FI6.8, FI6.15).
      *
      * La finestra è modale: il metodo ritorna quando l'Operatore ha scelto.
+     * Adatta testi e stile al tipo di avviso ({@link AvvisoStrumentazione.Tipo#PERDITA}
+     * oppure {@link AvvisoStrumentazione.Tipo#AGGIUNTA}).
      *
      * @pre `avviso != null`
      *
      * @param[in] avviso Proposta di avviso restituita da
      *                   it.unisa.diem.isitfree.servizi.GestoreAule#modifica.
      * @return `true` se l'Operatore ha scelto "Invia avviso"; `false` se ha
-     *         scelto "Non inviare" o ha chiuso la finestra (FI6.10).
+     *         scelto "Non inviare" o ha chiuso la finestra (FI6.10, FI6.15).
      * @see it.unisa.diem.isitfree.servizi.GestoreAule#inviaAvviso(AvvisoStrumentazione)
      * @see AvvisoStrumentazione#getDocenti()
      */
@@ -102,23 +134,34 @@ public class AvvisoStrumentazioneController {
         for (Docente docente : avviso.getDocenti()) {
             perDocente.put(docente, avviso.prenotazioniDi(docente));
         }
-        prepara(avviso.getAula(), avviso.getDotazioniRimosse(), perDocente);
+        prepara(avviso.getAula(), avviso.getTipo(), avviso.getDotazioni(), perDocente);
         return attendiScelta();
     }
 
     /**
-     * @brief Riempie la finestra con aula, dotazioni rimosse e docenti da avvisare.
+     * @brief Riempie la finestra con aula, dotazioni variate e docenti da avvisare.
      *
      * @param[in] aula Aula modificata.
-     * @param[in] rimosse Dotazioni rimosse.
+     * @param[in] tipo Tipo di variazione (perdita o aggiunta).
+     * @param[in] variate Dotazioni rimosse o aggiunte.
      * @param[in] perDocente Docenti da avvisare, ciascuno con le sue prenotazioni coinvolte.
      */
-    private void prepara(Aula aula, Set<Dotazione> rimosse, Map<Docente, List<Prenotazione>> perDocente) {
-        descrizione.setText(DESCRIZIONE_INIZIO + aula.getCodice() + PUNTO + aula.getNome() + DESCRIZIONE_FINE);
+    private void prepara(Aula aula, AvvisoStrumentazione.Tipo tipo, Set<Dotazione> variate,
+            Map<Docente, List<Prenotazione>> perDocente) {
+        boolean aggiunta = tipo == AvvisoStrumentazione.Tipo.AGGIUNTA;
+        iconaContenitore.getStyleClass().removeAll("attenzione", "successo");
+        iconaContenitore.getStyleClass().add(aggiunta ? "successo" : "attenzione");
+        descrizione.setText((aggiunta ? DESCRIZIONE_AGGIUNTA : DESCRIZIONE_PERDITA)
+                + aula.getCodice() + PUNTO + aula.getNome() + DESCRIZIONE_FINE);
+        titoloDotazioni.setText(aggiunta ? TITOLO_AGGIUNTA : TITOLO_PERDITA);
+        notaBanner.setText(aggiunta ? NOTA_AGGIUNTA : NOTA_PERDITA);
         dotazioni.getChildren().clear();
-        for (Dotazione dotazione : rimosse) {
+        for (Dotazione dotazione : variate) {
             HBox chip = new HBox(Dialoghi.iconaDotazione(dotazione), new Label(dotazione.getEtichetta()));
             chip.getStyleClass().add("chip-dotazione");
+            if (aggiunta) {
+                chip.getStyleClass().add("aggiunta");
+            }
             dotazioni.getChildren().add(chip);
         }
         titoloDocenti.setText(DOCENTI_DA_AVVISARE + perDocente.size() + ")");

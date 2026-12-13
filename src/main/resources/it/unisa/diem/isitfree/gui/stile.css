@@ -3,7 +3,7 @@
  * @brief Foglio di stile dell'interfaccia grafica di IsItFree? (stile "SaaS" approvato dal gruppo).
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.3
+ * @version 1.4
  *
  * Colori e misure sono quelli delle tavole approvate (CONTESTO-DESIGN-UI.md):
  * testo #171717, secondario #6B6B6B, bordi #E5E5E5, menu e barre #FAFAFA,
@@ -355,19 +355,11 @@
     -fx-alignment: center-left;
 }
 
-.logo-quadrato {
-    -fx-background-color: #13254A;
-    -fx-background-radius: 7;
-}
-
-.logo-porta {
-    -fx-background-color: #FFFFFF;
-    -fx-background-radius: 6 6 1 1;
-}
-
+/* Nome dell'applicazione accanto al simbolo, nel blu del logo. */
 .logo-titolo {
     -fx-font-size: 14px;
     -fx-font-family: "Segoe UI Semibold";
+    -fx-text-fill: #13254A;
 }
 
 .logo-sottotitolo {

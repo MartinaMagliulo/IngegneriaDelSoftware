@@ -5,8 +5,12 @@
 
 PROJECT_NAME           = "IsItFree? - Uni Room Booking"
 PROJECT_BRIEF          = "Prenotazione delle aule universitarie - Gruppo 01"
+PROJECT_LOGO           = src/main/resources/it/unisa/diem/isitfree/gui/logo/simbolo-48.png
 OUTPUT_DIRECTORY       = docs
 OUTPUT_LANGUAGE        = Italian
+
+# Logo e schermate citati nel README, copiati da Doxygen nella documentazione HTML
+IMAGE_PATH             = docs/immagini
 
 # Sorgenti da documentare
 INPUT                  = README.md src/main/java

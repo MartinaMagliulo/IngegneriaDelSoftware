@@ -1,8 +1,12 @@
+![IsItFree? – Uni Room Booking](docs/immagini/logo.png)
+
 # IsItFree? – Uni Room Booking
 
 **IsItFree? – Uni Room Booking** è un'applicazione desktop in Java/JavaFX per la gestione e la prenotazione delle aule universitarie di un dipartimento, sviluppata dal **Gruppo 01** per il corso di *Ingegneria del Software* (Università degli Studi di Salerno – Dipartimento DIEM, A.A. 2026/2027).
 
 Il sistema nasce per sostituire la gestione manuale tramite fogli di calcolo ed e-mail, offrendo all'Operatore di segreteria uno strumento unico per amministrare aule e docenti, prevenire conflitti di orario, gestire corsi ricorrenti e inviare notifiche automatiche via posta elettronica.
+
+![Calendario settimanale delle prenotazioni](docs/immagini/schermate/prenotazioni-calendario.png)
 
 ---
 
@@ -52,6 +56,24 @@ L'applicazione è progettata per un utilizzo **monoutente** su singolo dipartime
 - **Conferme e avvisi automatici ai docenti**: invio automatico di un'e-mail al docente responsabile dopo inserimento, modifica (avvisando anche il docente precedente in caso di cambio assegnazione) o cancellazione (escludendo le prenotazioni già iniziate/passate). Per inserimento o cancellazione di più occorrenze di una serie viene inviata un'unica e-mail riepilogativa.
 - **Avviso di perdita di strumentazione**: se la modifica di un'aula rimuove una o più dotazioni mentre esistono prenotazioni future, il sistema mostra i docenti interessati e consente all'Operatore di inviare loro un avviso via e-mail.
 - **Gestione non bloccante degli errori SMTP** (timeout di 10 secondi): un eventuale mancato invio non annulla l'operazione salvata nel database, ma segnala all'Operatore gli indirizzi non raggiunti.
+
+---
+
+## Schermate
+
+| Elenco delle aule | Inserimento di un'aula |
+|---|---|
+| ![Elenco delle aule con codice, posizione, capienza e strumentazione](docs/immagini/schermate/aule.png) | ![Modulo di inserimento di una nuova aula](docs/immagini/schermate/aula-nuova.png) |
+| **Elenco dei docenti** | **Prenotazioni in vista tabellare** |
+| ![Elenco dei docenti ordinato per cognome e nome](docs/immagini/schermate/docenti.png) | ![Prenotazioni in ordine di data e ora di inizio](docs/immagini/schermate/prenotazioni-tabella.png) |
+| **Nuova prenotazione ricorrente** | **Conflitto di aula e docente** |
+| ![Modulo di una prenotazione con ricorrenza settimanale](docs/immagini/schermate/prenotazione-ricorrente.png) | ![Prenotazione rifiutata perché aula e docente sono già occupati](docs/immagini/schermate/prenotazione-conflitto.png) |
+| **Ricerca delle aule disponibili** | **Cancellazione di una serie** |
+| ![Aule libere in una data e fascia oraria, con capienza e strumentazione richieste](docs/immagini/schermate/aule-disponibili.png) | ![Scelta tra "Solo questa" e "Questa e tutte le successive"](docs/immagini/schermate/cancellazione-serie.png) |
+| **Avviso di perdita di strumentazione** | **E-mail non recapitata** |
+| ![Docenti da avvisare dopo la rimozione di strumentazione da un'aula](docs/immagini/schermate/avviso-strumentazione.png) | ![Operazione salvata con l'elenco degli indirizzi non raggiunti](docs/immagini/schermate/email-non-inviata.png) |
+
+Le schermate sono prodotte dalla classe di test `it.unisa.diem.isitfree.anteprima.AnteprimaSchermate`, che apre l'interfaccia con dati dimostrativi in memoria (senza database né server SMTP), ripercorre i casi d'uso e salva un'immagine di ogni schermata in `target/anteprime/`.
 
 ---
 

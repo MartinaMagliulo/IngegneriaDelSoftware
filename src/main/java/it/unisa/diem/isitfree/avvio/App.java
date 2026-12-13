@@ -3,7 +3,7 @@
  * @brief Definisce la classe App, punto di ingresso dell'applicazione.
  * @author Martina Magliulo
  * @date 11 dicembre 2026
- * @version 1.1
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.avvio;
 
@@ -32,6 +32,7 @@ import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
 /**
@@ -72,6 +73,12 @@ public class App extends Application {
 
     /** @brief Titolo della finestra principale. */
     private static final String TITOLO = "IsItFree? – Uni Room Booking";
+
+    /** @brief Percorso delle icone della finestra (il simbolo del logo), con la misura in pixel al posto di `%d`. */
+    private static final String ICONA = "/it/unisa/diem/isitfree/gui/logo/simbolo-%d.png";
+
+    /** @brief Misure dell'icona in pixel: il sistema operativo sceglie la più adatta. */
+    private static final int[] MISURE_ICONA = {16, 24, 32, 48, 64, 128, 256};
 
     /** @brief Larghezza minima della finestra principale. */
     private static final double LARGHEZZA_MINIMA = 1100;
@@ -129,6 +136,9 @@ public class App extends Application {
         }
         FinestraPrincipaleController controller = caricatore.getController();
         finestra.setTitle(TITOLO);
+        for (int misura : MISURE_ICONA) {
+            finestra.getIcons().add(new Image(App.class.getResource(String.format(ICONA, misura)).toExternalForm()));
+        }
         finestra.setScene(new Scene(radice));
         finestra.setMinWidth(LARGHEZZA_MINIMA);
         finestra.setMinHeight(ALTEZZA_MINIMA);

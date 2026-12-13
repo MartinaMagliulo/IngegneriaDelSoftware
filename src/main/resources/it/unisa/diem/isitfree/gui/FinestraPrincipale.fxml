@@ -2,13 +2,15 @@
 
 <!--
   FinestraPrincipale.fxml - finestra principale con le sezioni Aule, Docenti e Prenotazioni (IU1.1).
-  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.1
+  Autore: Martina Magliulo - 11 dicembre 2026 - versione 1.2
   Menu laterale di 240 px comprimibile a 64 px, barra superiore di 52 px con il nome
   della sezione attiva, sezioni incluse con fx:include.
 -->
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Pane?>
@@ -24,14 +26,12 @@
     <BorderPane>
         <left>
             <VBox fx:id="menu" styleClass="menu-laterale" minWidth="240" prefWidth="240" maxWidth="240">
-                <!-- Logo: porta bianca su quadrato blu, con pallino verde -->
+                <!-- Logo: simbolo di IsItFree? (sugli schermi ad alta densità JavaFX carica simbolo-28@2x.png) -->
                 <HBox styleClass="area-logo">
-                    <Pane minWidth="28" prefWidth="28" maxWidth="28" minHeight="28" prefHeight="28" maxHeight="28">
-                        <Region styleClass="logo-quadrato" prefWidth="28" prefHeight="28"/>
-                        <Region styleClass="logo-porta" layoutX="8" layoutY="11" prefWidth="12" prefHeight="17"/>
-                        <Circle layoutX="17.5" layoutY="16.5" radius="1.5" fill="#13254A"/>
-                        <Circle layoutX="25.5" layoutY="2.5" radius="3.5" fill="#22C55E" stroke="#FAFAFA" strokeWidth="2"/>
-                    </Pane>
+                    <ImageView fitWidth="28" fitHeight="28" preserveRatio="true" smooth="true"
+                               accessibleText="IsItFree? – Uni Room Booking">
+                        <Image url="@logo/simbolo-28.png"/>
+                    </ImageView>
                     <!-- CENTER_LEFT: l'HBox allunga il riquadro a tutta altezza, i testi vanno centrati sul logo -->
                     <VBox fx:id="testoLogo" spacing="0" alignment="CENTER_LEFT">
                         <Label text="IsItFree?" styleClass="logo-titolo"/>

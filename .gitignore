@@ -2,7 +2,7 @@
 target/
 
 # Documentazione generata da Doxygen
-docs/
+docs/html/
 
 # Parametri e credenziali reali (NF10): nel repository vanno solo i file di esempio
 configurazione.properties

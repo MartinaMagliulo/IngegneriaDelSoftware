@@ -238,11 +238,11 @@ public class IntegrazioneDatabaseTest {
     @Test
     public void testScritturaRifiutataDalDatabase() throws Exception {
         DatabaseDiProva.esegui(database, "INSERT INTO aula (codice, nome, edificio, piano, capienza)"
-                + " VALUES ('E3-010', 'Aula Esterna', 'E3', 0, 50)");
+                + " VALUES ('E2-099', 'Aula Esterna', 'E2', 0, 50)");
         DatabaseDiProva.esegui(database, "DELETE FROM docente WHERE email = '" + BIANCHI + "'");
 
-        assertThrows(PersistenzaException.class, () -> gestoreAule.inserisci("E3-010",
-                "Aula Nuova", "E3", 0, 60, EnumSet.noneOf(Dotazione.class)));
+        assertThrows(PersistenzaException.class, () -> gestoreAule.inserisci("E2-099",
+                "Aula Nuova", "E2", 0, 60, EnumSet.noneOf(Dotazione.class)));
         assertThrows(PersistenzaException.class, () -> gestorePrenotazioni.inserisci(magna,
                 bianchi, TipoAttivita.LEZIONE, DENOMINAZIONE,
                 DatiDiProva.futuro(5, "09:00", "11:00")));

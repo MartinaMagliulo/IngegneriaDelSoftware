@@ -153,7 +153,7 @@ public class DepositoAuleJdbcTest {
     @Test
     public void testInserisciCodiceGiaPresenteMaiuscole() throws Exception {
         deposito.inserisci(aulaConDotazioni);
-        Aula doppione = new Aula("e1-101", "Altra aula", "E3", 0, 50,
+        Aula doppione = new Aula("e1-101", "Altra aula", "E2", 0, 50,
                 EnumSet.of(Dotazione.COMPUTER));
 
         assertThrows(PersistenzaException.class, () -> deposito.inserisci(doppione));
@@ -177,7 +177,7 @@ public class DepositoAuleJdbcTest {
     @Test
     public void testAggiorna() throws Exception {
         deposito.inserisci(aulaConDotazioni);
-        Aula modificata = new Aula("E1-101", "Aula 5 bis", "E3", 2, 1,
+        Aula modificata = new Aula("E1-101", "Aula 5 bis", "E2", 1, 1,
                 EnumSet.of(Dotazione.COMPUTER, Dotazione.IMPIANTO_AUDIO));
 
         deposito.aggiorna(modificata);

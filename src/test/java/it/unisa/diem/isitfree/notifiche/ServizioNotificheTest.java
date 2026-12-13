@@ -2,8 +2,8 @@
  * @file ServizioNotificheTest.java
  * @brief Test di unità della classe ServizioNotifiche.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Usa il compositore reale, una posta finta e l'orologio fermo su mercoledì
  * 09/12/2026 ore 09:00.
  *
- * Casi di test: UTC27.1–UTC27.16 (modello della lezione 18).
+ * Casi di test: UTC27.1–UTC27.18 (modello della lezione 18).
  */
 public class ServizioNotificheTest {
 
@@ -407,5 +407,59 @@ public class ServizioNotificheTest {
         EsitoInvio esito = servizio.inviaAvvisoStrumentazione(avviso);
         assertEquals(Collections.singletonList(BIANCHI), esito.getNonRaggiunti());
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
+    }
+
+    // -------------------------------------------------- nuova strumentazione
+
+    /**
+     * @brief UTC27.17 Test ServizioNotifiche – Nuova strumentazione: una e-mail per docente (UC18;
+     *        FI6.15, FI6.16).
+     *
+     * @par Test items
+     * class ServizioNotifiche: notificaNuovaStrumentazione; class EsitoInvio: getRaggiunti;
+     * class Messaggio: getOggetto, getCorpo
+     * @par Input
+     * Aula Magna con il computer aggiunto; due prenotazioni future di Rossi, una futura di
+     * Bianchi e una passata di Bianchi.
+     * @par Oracle
+     * due e-mail, prima a Bianchi poi a Rossi; quella di Rossi elenca le sue due date; nessuna
+     * e-mail parla della prenotazione passata.
+     */
+    @Test
+    public void testNotificaNuovaStrumentazione() {
+        Prenotazione secondaRossi = DatiDiProva.prenotazione(magna, rossi, DatiDiProva.futuro(12, "09:00", "11:00"));
+        Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi,
+                DatiDiProva.futuro(6, "14:00", "16:00"));
+        Prenotazione passataBianchi = DatiDiProva.prenotazione(magna, bianchi,
+                DatiDiProva.passato(1, "14:00", "16:00"));
+        EsitoInvio esito = servizio.notificaNuovaStrumentazione(magna, EnumSet.of(Dotazione.COMPUTER),
+                Arrays.asList(secondaRossi, passataBianchi, futura, futuraBianchi));
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), posta.getDestinatari());
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
+        String corpoRossi = posta.getInviati().get(1).getCorpo();
+        assertEquals("Avviso: nuova strumentazione nell'aula E2-001", posta.getInviati().get(1).getOggetto());
+        assertTrue(corpoRossi.contains("14/12/2026") && corpoRossi.contains("21/12/2026"));
+        assertFalse(posta.getInviati().get(0).getCorpo().contains("08/12/2026"));
+    }
+
+    /**
+     * @brief UTC27.18 Test ServizioNotifiche – Nuova strumentazione senza prenotazioni future.
+     *
+     * @par Test items
+     * class ServizioNotifiche: notificaNuovaStrumentazione; class EsitoInvio: getRaggiunti,
+     * getNonRaggiunti
+     * @par Input
+     * solo una prenotazione passata di Bianchi.
+     * @par Oracle
+     * nessuna e-mail; esito vuoto.
+     */
+    @Test
+    public void testNotificaNuovaStrumentazioneSenzaFuture() {
+        Prenotazione passata = DatiDiProva.prenotazione(magna, bianchi, DatiDiProva.passato(1, "14:00", "16:00"));
+        EsitoInvio esito = servizio.notificaNuovaStrumentazione(magna, EnumSet.of(Dotazione.COMPUTER),
+                Collections.singletonList(passata));
+        assertTrue(posta.getRicevuti().isEmpty());
+        assertTrue(esito.getRaggiunti().isEmpty());
+        assertTrue(esito.getNonRaggiunti().isEmpty());
     }
 }

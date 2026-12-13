@@ -2,8 +2,8 @@
  * @file DatiDiProva.java
  * @brief Definisce la classe di supporto ai test DatiDiProva.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.supporto;
 
@@ -12,6 +12,7 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.dominio.Intervallo;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
@@ -28,7 +29,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * @brief Dati e orologio comuni ai test: aule, docenti, intervalli e un archivio di esempio.
+ * @brief Dati e orologio comuni ai test: edifici, aule, docenti, intervalli e un archivio di esempio.
  *
  * Tutti i test che dipendono dal momento attuale usano l'orologio fermo
  * OROLOGIO, che segna mercoledì 9 dicembre 2026 alle 09:00 (ora di Roma):
@@ -151,6 +152,21 @@ public final class DatiDiProva {
      */
     public static Aula aulaSeminari() {
         return aula("F3-012", "Aula Seminari", "F3", -1, 30, Dotazione.LAVAGNA_INTERATTIVA);
+    }
+
+    // --------------------------------------------------------------- edifici
+
+    /**
+     * @brief Edifici registrati dei test: E1 (piani da -1 a 2), E2 (da -1 a 1), F3 (da -1 a 1), G1 (da -2 a 2).
+     *
+     * Comprendono gli edifici delle aule di prova e l'edificio G1, che non
+     * ha aule, usato dai test di inserimento.
+     *
+     * @return Un nuovo elenco modificabile, ordinato per codice.
+     */
+    public static List<Edificio> edifici() {
+        return new ArrayList<>(Arrays.asList(new Edificio("E1", 4, -1), new Edificio("E2", 3, -1),
+                new Edificio("F3", 3, -1), new Edificio("G1", 5, -2)));
     }
 
     // --------------------------------------------------------------- docenti

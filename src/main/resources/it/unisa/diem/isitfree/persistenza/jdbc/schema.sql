@@ -18,7 +18,32 @@
 -- unicità di codice ed e-mail senza distinguere maiuscole e minuscole,
 -- capienza positiva, ora di fine successiva all'ora di inizio, divieto di
 -- eliminare un'aula o un docente con prenotazioni (NF7).
+--
+-- Versione 1.1 (13 dicembre 2026): tabella edificio con l'elenco fisso degli
+-- edifici e il numero dei loro piani (ED1.3).
 -- =============================================================================
+
+-- Edifici (ED1.3). L'elenco è fisso: l'applicazione lo legge e non lo
+-- modifica, l'Operatore sceglie l'edificio di un'aula da questo elenco
+-- (FI1.22, IU2.5). numero_piani è il numero dei piani dell'edificio e
+-- piano_minimo il più basso (0 = piano terra, -1 = primo piano interrato):
+-- i piani vanno da piano_minimo a piano_minimo + numero_piani - 1 (FI1.23).
+CREATE TABLE IF NOT EXISTS edificio (
+    codice        VARCHAR NOT NULL,
+    numero_piani  INTEGER NOT NULL,
+    piano_minimo  INTEGER NOT NULL,
+    CONSTRAINT edificio_pk PRIMARY KEY (codice),
+    CONSTRAINT edificio_numero_piani_positivo CHECK (numero_piani > 0)
+);
+
+-- Elenco degli edifici del dipartimento: E1 ha 4 piani (-1, 0, 1, 2), E2 ne
+-- ha 3 (-1, 0, 1), E3 ne ha 3 (0, 1, 2). Le righe sono inserite al primo
+-- avvio; quelle già presenti non sono toccate (ON CONFLICT DO NOTHING).
+INSERT INTO edificio (codice, numero_piani, piano_minimo) VALUES
+    ('E1', 4, -1),
+    ('E2', 3, -1),
+    ('E3', 3, 0)
+ON CONFLICT (codice) DO NOTHING;
 
 -- Aule (ED1.1). Il codice è salvato come scritto dall'Operatore.
 CREATE TABLE IF NOT EXISTS aula (

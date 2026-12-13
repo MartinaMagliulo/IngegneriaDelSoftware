@@ -2,8 +2,8 @@
  * @file IntegrazioneDatabaseTest.java
  * @brief Test di integrazione dei gestori con i depositi JDBC sul database PostgreSQL di prova.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.integrazione;
 
@@ -21,6 +21,7 @@ import it.unisa.diem.isitfree.persistenza.jdbc.Database;
 import it.unisa.diem.isitfree.persistenza.jdbc.DatabaseDiProva;
 import it.unisa.diem.isitfree.persistenza.jdbc.DepositoAuleJdbc;
 import it.unisa.diem.isitfree.persistenza.jdbc.DepositoDocentiJdbc;
+import it.unisa.diem.isitfree.persistenza.jdbc.DepositoEdificiJdbc;
 import it.unisa.diem.isitfree.persistenza.jdbc.DepositoPrenotazioniJdbc;
 import it.unisa.diem.isitfree.servizi.CaricatoreArchivio;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
@@ -85,8 +86,8 @@ public class IntegrazioneDatabaseTest {
         archivio = carica(database);
         ServizioNotifiche notifiche = new ServizioNotifiche(posta, new CompositoreMessaggi(),
                 DatiDiProva.OROLOGIO);
-        gestoreAule = new GestoreAule(archivio, new DepositoAuleJdbc(database), notifiche,
-                DatiDiProva.OROLOGIO);
+        gestoreAule = new GestoreAule(archivio, new DepositoEdificiJdbc(database).caricaTutti(),
+                new DepositoAuleJdbc(database), notifiche, DatiDiProva.OROLOGIO);
         gestoreDocenti = new GestoreDocenti(archivio, new DepositoDocentiJdbc(database));
         gestorePrenotazioni = new GestorePrenotazioni(archivio, depositoPrenotazioni, notifiche,
                 DatiDiProva.OROLOGIO);
@@ -138,7 +139,8 @@ public class IntegrazioneDatabaseTest {
      * (nome e dotazioni), di docente (nome) e di una sola occorrenza della serie (orario).
      * @par Oracle
      * l'archivio riletto da depositi nuovi ha lo stesso contenuto ed è ben collegato; nel
-     * database ci sono 4 prenotazioni e 1 serie.
+     * database ci sono 4 prenotazioni e 1 serie; Bianchi, che ha la serie nel laboratorio,
+     * riceve l'avviso della lavagna aggiunta (UC18), per 4 e-mail in tutto.
      *
      * @throws Exception se un'operazione non riesce (il test fallisce).
      */
@@ -164,7 +166,8 @@ public class IntegrazioneDatabaseTest {
         assertEquals(4, DatabaseDiProva.conta(database, "prenotazione"));
         assertEquals(1, DatabaseDiProva.conta(database, "serie"));
         assertEquals(6, DatabaseDiProva.conta(database, "aula_dotazione"));
-        assertEquals(3, posta.getInviati().size());
+        assertEquals(4, posta.getInviati().size());
+        assertEquals("Avviso: nuova strumentazione nell'aula E1-105", posta.getInviati().get(2).getOggetto());
     }
 
     /**
@@ -220,7 +223,7 @@ public class IntegrazioneDatabaseTest {
      * inserisci; class Archivio: getAule, getPrenotazioni
      * @par Input
      * un altro programma ha già scritto l'aula «E3-010» e ha cancellato Bianchi direttamente
-     * nel database; poi si inserisce l'aula «e3-010» e una prenotazione di Bianchi.
+     * nel database; poi si inserisce l'aula «E3-010» e una prenotazione di Bianchi.
      * @par Oracle
      * entrambe le operazioni sollevano PersistenzaException (codice duplicato, docente
      * inesistente); l'archivio in memoria non cambia e nessuna e-mail è inviata.
@@ -233,7 +236,7 @@ public class IntegrazioneDatabaseTest {
                 + " VALUES ('E3-010', 'Aula Esterna', 'E3', 0, 50)");
         DatabaseDiProva.esegui(database, "DELETE FROM docente WHERE email = '" + BIANCHI + "'");
 
-        assertThrows(PersistenzaException.class, () -> gestoreAule.inserisci("e3-010",
+        assertThrows(PersistenzaException.class, () -> gestoreAule.inserisci("E3-010",
                 "Aula Nuova", "E3", 0, 60, EnumSet.noneOf(Dotazione.class)));
         assertThrows(PersistenzaException.class, () -> gestorePrenotazioni.inserisci(magna,
                 bianchi, TipoAttivita.LEZIONE, DENOMINAZIONE,

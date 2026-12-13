@@ -2,8 +2,8 @@
  * @file IntegrazioneGestoriTest.java
  * @brief Test di integrazione dei tre gestori con depositi in memoria e posta finta.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.integrazione;
 
@@ -25,6 +25,7 @@ import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.CaricatoreArchivio;
 import it.unisa.diem.isitfree.servizi.ConflittoException;
+import it.unisa.diem.isitfree.servizi.EsitoModificaAula;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
@@ -59,7 +60,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * contengano gli stessi dati della memoria, ricaricandoli con
  * CaricatoreArchivio.
  *
- * Casi di test: ITC1.1–ITC1.8 (modello della lezione 18).
+ * Casi di test: ITC1.1–ITC1.10 (modello della lezione 18).
  */
 public class IntegrazioneGestoriTest {
 
@@ -98,7 +99,8 @@ public class IntegrazioneGestoriTest {
                 .carica();
         ServizioNotifiche notifiche = new ServizioNotifiche(posta, new CompositoreMessaggi(),
                 DatiDiProva.OROLOGIO);
-        gestoreAule = new GestoreAule(archivio, depositoAule, notifiche, DatiDiProva.OROLOGIO);
+        gestoreAule = new GestoreAule(archivio, DatiDiProva.edifici(), depositoAule, notifiche,
+                DatiDiProva.OROLOGIO);
         gestoreDocenti = new GestoreDocenti(archivio, depositoDocenti);
         gestorePrenotazioni = new GestorePrenotazioni(archivio, depositoPrenotazioni, notifiche,
                 DatiDiProva.OROLOGIO);
@@ -383,7 +385,7 @@ public class IntegrazioneGestoriTest {
         depositoPrenotazioni.precarica(trascorsa);
 
         Optional<AvvisoStrumentazione> proposta = gestoreAule.modifica(magna, "Aula Magna", "E2",
-                0, 300, EnumSet.of(Dotazione.IMPIANTO_AUDIO));
+                0, 300, EnumSet.of(Dotazione.IMPIANTO_AUDIO)).getAvvisoPerdita();
         assertTrue(proposta.isPresent());
         AvvisoStrumentazione avviso = proposta.get();
         assertEquals(EnumSet.of(Dotazione.PROIETTORE), avviso.getDotazioniRimosse());
@@ -529,5 +531,96 @@ public class IntegrazioneGestoriTest {
         prenotazioni.falliscaLettura();
         assertThrows(PersistenzaException.class, caricatore::carica);
         assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    /**
+     * @brief ITC1.9 Test integrazione dei gestori con depositi in memoria – Eliminazione di un
+     *        docente insieme alle sue prenotazioni (UC7; FI2.15, FI6.17).
+     *
+     * @par Test items
+     * class GestoreDocenti: contaPrenotazioni, prenotazioniDi, elimina; class
+     * GestorePrenotazioni: inserisci, eliminaTutteDi; class ServizioNotifiche:
+     * notificaCancellazione; class EsitoInvio: getRaggiunti; class CaricatoreArchivio: carica
+     * @par Input
+     * Rossi con due prenotazioni future e una trascorsa, Bianchi con una futura; si cancellano
+     * tutte le prenotazioni di Rossi e poi si elimina Rossi.
+     * @par Oracle
+     * prima della cancellazione l'eliminazione è impedita; poi Rossi riceve una sola e-mail con
+     * le due prenotazioni future, Rossi non è più nell'archivio né nei depositi, la prenotazione
+     * di Bianchi resta e i depositi sono allineati alla memoria.
+     *
+     * @throws Exception se un'operazione non riesce (il test fallisce).
+     */
+    @Test
+    public void testEliminaDocenteConPrenotazioni() throws Exception {
+        gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
+                DatiDiProva.futuro(5, "09:00", "11:00"));
+        gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.ESAME, "Basi di Dati",
+                DatiDiProva.futuro(6, "14:00", "16:00"));
+        gestorePrenotazioni.inserisci(magna, bianchi, TipoAttivita.ESAME, "Fisica I",
+                DatiDiProva.futuro(7, "09:00", "11:00"));
+        List<Prenotazione> trascorsa = Collections.singletonList(DatiDiProva.prenotazione(
+                magna, rossi, DatiDiProva.passato(2, "09:00", "11:00")));
+        archivio.aggiungiPrenotazioni(trascorsa);
+        depositoPrenotazioni.precarica(trascorsa);
+        int giaInviate = posta.getInviati().size();
+        assertEquals(3, gestoreDocenti.contaPrenotazioni(rossi));
+        assertEquals(3, gestoreDocenti.prenotazioniDi(rossi).size());
+        assertThrows(OperazioneNonConsentitaException.class, () -> gestoreDocenti.elimina(rossi));
+
+        EsitoInvio esito = gestorePrenotazioni.eliminaTutteDi(rossi);
+        gestoreDocenti.elimina(rossi);
+
+        List<Messaggio> nuove = posta.getInviati().subList(giaInviate, posta.getInviati().size());
+        assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
+        assertEquals(1, nuove.size());
+        assertEquals(ROSSI, nuove.get(0).getDestinatario());
+        assertTrue(nuove.get(0).getCorpo().contains("Basi di Dati"));
+        assertFalse(archivio.trovaDocente(ROSSI).isPresent());
+        assertEquals(1, archivio.getPrenotazioni().size());
+        assertEquals(bianchi, archivio.getPrenotazioni().get(0).getDocente());
+        assertDepositiAllineati();
+    }
+
+    /**
+     * @brief ITC1.10 Test integrazione dei gestori con depositi in memoria – Nuova
+     *        strumentazione in un'aula prenotata (UC2, UC18; FI6.15, FI6.16).
+     *
+     * @par Test items
+     * class GestorePrenotazioni: inserisci; class GestoreAule: modifica; class
+     * EsitoModificaAula: getAvvisoPerdita, getInvioNuovaStrumentazione; class
+     * ServizioNotifiche: notificaNuovaStrumentazione; class CompositoreMessaggi:
+     * nuovaStrumentazione; class Messaggio: getOggetto; class CaricatoreArchivio: carica
+     * @par Input
+     * laboratorio con due prenotazioni future di Rossi e una di Bianchi; si aggiunge la lavagna
+     * interattiva.
+     * @par Oracle
+     * una sola e-mail per Bianchi e una per Rossi, senza conferma dell'Operatore; nessuna
+     * proposta di avviso; la lavagna è salvata nel deposito.
+     *
+     * @throws Exception se un'operazione non riesce (il test fallisce).
+     */
+    @Test
+    public void testNuovaStrumentazione() throws Exception {
+        gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
+                DatiDiProva.futuro(5, "09:00", "11:00"));
+        gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
+                DatiDiProva.futuro(12, "09:00", "11:00"));
+        gestorePrenotazioni.inserisci(laboratorio, bianchi, TipoAttivita.ESAME, "Fisica I",
+                DatiDiProva.futuro(6, "09:00", "11:00"));
+        int giaInviate = posta.getInviati().size();
+
+        EsitoModificaAula esito = gestoreAule.modifica(laboratorio, "Laboratorio di Informatica", "E1", 1,
+                40, EnumSet.of(Dotazione.COMPUTER, Dotazione.PROIETTORE, Dotazione.PRESE_ELETTRICHE,
+                        Dotazione.LAVAGNA_INTERATTIVA));
+
+        assertFalse(esito.getAvvisoPerdita().isPresent());
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getInvioNuovaStrumentazione().getRaggiunti());
+        assertEquals(Arrays.asList(BIANCHI, ROSSI),
+                posta.getDestinatari().subList(giaInviate, posta.getDestinatari().size()));
+        assertEquals("Avviso: nuova strumentazione nell'aula E1-105", oggettoUltimaEmail());
+        assertTrue(depositoAule.trova("E1-105").get().getDotazioni()
+                .contains(Dotazione.LAVAGNA_INTERATTIVA));
+        assertDepositiAllineati();
     }
 }

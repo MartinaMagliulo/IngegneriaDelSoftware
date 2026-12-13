@@ -2,8 +2,8 @@
  * @file stile.css
  * @brief Foglio di stile dell'interfaccia grafica di IsItFree? (stile "SaaS" approvato dal gruppo).
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.4
+ * @date 13 dicembre 2026
+ * @version 1.5
  *
  * Colori e misure sono quelli delle tavole approvate (CONTESTO-DESIGN-UI.md):
  * testo #171717, secondario #6B6B6B, bordi #E5E5E5, menu e barre #FAFAFA,
@@ -804,6 +804,24 @@
     -fx-text-fill: #8A8A8A;
 }
 
+/* Tabellina delle prenotazioni nel dialogo di eliminazione di un docente (IU4.4). */
+.tabella.tabella-compatta .column-header,
+.tabella.tabella-compatta .filler {
+    -fx-size: 34;
+    -fx-min-height: 34; -fx-pref-height: 34;
+    -fx-padding: 0 12 0 12;
+}
+
+.tabella.tabella-compatta .table-row-cell {
+    -fx-cell-size: 34;
+    -fx-cursor: default;
+}
+
+.tabella.tabella-compatta .table-cell {
+    -fx-padding: 0 12 0 12;
+    -fx-font-size: 13px;
+}
+
 .tabella .placeholder {
     -fx-background-color: #FFFFFF;
 }
@@ -1043,6 +1061,17 @@
 .combo-box-base.campo-modulo.errore,
 .combo-box-base.campo-modulo.errore:focused {
     -fx-border-color: #B42318;
+}
+
+/* elenco disattivato (es. piani prima di scegliere l'edificio): grigio come un campo bloccato */
+.combo-box-base.campo-modulo:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: #F5F5F5;
+}
+
+.combo-box-base.campo-modulo:disabled .list-cell,
+.combo-box-base.campo-modulo:disabled .arrow {
+    -fx-opacity: 0.55;
 }
 
 .combo-box-base .arrow-button {

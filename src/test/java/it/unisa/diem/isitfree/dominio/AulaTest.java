@@ -2,8 +2,8 @@
  * @file AulaTest.java
  * @brief Test di unità della classe Aula.
  * @author Massimiliano Spadoni
- * @date 10 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.dominio;
 
@@ -18,10 +18,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * @brief Verifica validazione, confronto dei codici, dotazioni, modifica
- *        tramite candidata e uguaglianza delle aule.
+ * @brief Verifica validazione, formato e confronto dei codici, dotazioni,
+ *        omonimie, modifica tramite candidata e uguaglianza delle aule.
  *
- * Casi di test: UTC9.1–UTC9.27 (modello della lezione 18).
+ * Casi di test: UTC9.1–UTC9.31 (modello della lezione 18).
  */
 public class AulaTest {
 
@@ -513,5 +513,81 @@ public class AulaTest {
         int prima = aula.hashCode();
         aula.aggiornaDa(new Aula("A1", "Aula Nuova", "Edificio F", 2, 20, EnumSet.noneOf(Dotazione.class)));
         assertEquals(prima, aula.hashCode());
+    }
+
+    /**
+     * @brief UTC9.28 Test Aula – Formato del codice (FI1.20).
+     *
+     * @par Test items
+     * class Aula: codiceNelFormato
+     * @par Input
+     * "E1-103", " Z9-000 "; "e1-103", "E1103", "E1-10", "E1-1034", "EE-103", "1E-103", "",
+     * null.
+     * @par Oracle
+     * true per i primi due (gli spazi esterni non contano), false per gli altri.
+     */
+    @Test
+    public void testCodiceNelFormato() {
+        assertTrue(Aula.codiceNelFormato("E1-103"));
+        assertTrue(Aula.codiceNelFormato(" Z9-000 "));
+        for (String codice : Arrays.asList("e1-103", "E1103", "E1-10", "E1-1034", "EE-103", "1E-103", "")) {
+            assertFalse(Aula.codiceNelFormato(codice), codice);
+        }
+        assertFalse(Aula.codiceNelFormato(null));
+    }
+
+    /**
+     * @brief UTC9.29 Test Aula – Dotazioni aggiunte da una modifica (UC18).
+     *
+     * @par Test items
+     * class Aula: dotazioniAggiunteIn
+     * @par Input
+     * A1 (proiettore, computer) confrontata con una candidata con computer e lavagna
+     * interattiva, e con una candidata senza dotazioni.
+     * @par Oracle
+     * {LAVAGNA_INTERATTIVA} nel primo caso, insieme vuoto nel secondo; A1 non cambia.
+     */
+    @Test
+    public void testDotazioniAggiunteIn() throws DatiNonValidiException {
+        Aula candidata = new Aula("A1", "Aula Magna", "Edificio E", 1, 100,
+                EnumSet.of(Dotazione.COMPUTER, Dotazione.LAVAGNA_INTERATTIVA));
+        assertEquals(EnumSet.of(Dotazione.LAVAGNA_INTERATTIVA), aula.dotazioniAggiunteIn(candidata));
+        Aula spoglia = new Aula("A1", "Aula Magna", "Edificio E", 1, 100, EnumSet.noneOf(Dotazione.class));
+        assertTrue(aula.dotazioniAggiunteIn(spoglia).isEmpty());
+        assertEquals(dotazioni, aula.getDotazioni());
+    }
+
+    /**
+     * @brief UTC9.30 Test Aula – Omonimia nello stesso edificio (FI1.21).
+     *
+     * @par Test items
+     * class Aula: omonimaDi
+     * @par Input
+     * A3 " aula magna " in "edificio e"; A3 "Aula Magna" in "Edificio F"; A3 "Aula Nuova"
+     * in "Edificio E".
+     * @par Oracle
+     * omonima solo la prima (maiuscole e spazi esterni non contano).
+     */
+    @Test
+    public void testOmonimaDi() throws DatiNonValidiException {
+        assertTrue(aula.omonimaDi(new Aula("A3", " aula magna ", "edificio e", 0, 10, dotazioni)));
+        assertFalse(aula.omonimaDi(new Aula("A3", "Aula Magna", "Edificio F", 0, 10, dotazioni)));
+        assertFalse(aula.omonimaDi(new Aula("A3", "Aula Nuova", "Edificio E", 0, 10, dotazioni)));
+    }
+
+    /**
+     * @brief UTC9.31 Test Aula – Un'aula non è omonima di sé stessa.
+     *
+     * @par Test items
+     * class Aula: omonimaDi
+     * @par Input
+     * A1 confrontata con sé stessa e con una candidata dello stesso codice "a1" e stesso nome.
+     * @par Oracle
+     * false in entrambi i casi: la modifica di un'aula che tiene il suo nome è consentita.
+     */
+    @Test
+    public void testOmonimaDiSeStessa() throws DatiNonValidiException {
+        assertFalse(aula.omonimaDi(aula));
+        assertFalse(aula.omonimaDi(new Aula("a1", "Aula Magna", "Edificio E", 2, 50, dotazioni)));
     }
 }

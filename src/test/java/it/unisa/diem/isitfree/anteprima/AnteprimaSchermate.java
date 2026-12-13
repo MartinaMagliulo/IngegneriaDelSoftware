@@ -2,8 +2,8 @@
  * @file AnteprimaSchermate.java
  * @brief Definisce la classe AnteprimaSchermate, che salva le anteprime PNG delle schermate.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.anteprima;
 
@@ -12,6 +12,7 @@ import it.unisa.diem.isitfree.dominio.Archivio;
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.Settimana;
@@ -55,6 +56,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.EnumSet;
@@ -161,6 +163,10 @@ public final class AnteprimaSchermate {
     /** @brief Dominio degli indirizzi e-mail dei docenti di prova. */
     private static final String DOMINIO = "@unisa.it";
 
+    /** @brief Edifici registrati delle anteprime: gli stessi che schema.sql inserisce nel database. */
+    private static final List<Edificio> EDIFICI = Arrays.asList(new Edificio("E1", 4, -1),
+            new Edificio("E2", 3, -1), new Edificio("E3", 3, 0));
+
     /** @brief Tipi primitivi e loro classi involucro, per cercare i metodi da invocare. */
     private static final Map<Class<?>, Class<?>> INVOLUCRI = new HashMap<>();
 
@@ -235,7 +241,7 @@ public final class AnteprimaSchermate {
         try {
             Archivio archivio = new CaricatoreArchivio(depositoAule, depositoDocenti, depositoPrenotazioni)
                     .carica();
-            return new GestoriDemo(new GestoreAule(archivio, depositoAule, notifiche, OROLOGIO),
+            return new GestoriDemo(new GestoreAule(archivio, EDIFICI, depositoAule, notifiche, OROLOGIO),
                     new GestoreDocenti(archivio, depositoDocenti),
                     new GestorePrenotazioni(archivio, depositoPrenotazioni, notifiche, OROLOGIO), posta);
         } catch (PersistenzaException e) {
@@ -462,7 +468,7 @@ public final class AnteprimaSchermate {
     }
 
     /**
-     * @brief Modulo dell'aula (vuoto, con errori, in modifica) ed eliminazione (conferma e blocco).
+     * @brief Modulo dell'aula (vuoto, con errori, codice o nome già presenti, edificio scelto, in modifica) ed eliminazione (conferma e blocco).
      */
     private static void moduliAule() {
         passo("12-modulo-aula-nuova", () -> {
@@ -486,6 +492,26 @@ public final class AnteprimaSchermate {
                 modulo.onConferma();
             });
             salvaModale("14-modulo-aula-codice-presente");
+        });
+        passo("37-modulo-aula-nome-presente", () -> {
+            apri(aule()::onAggiungi);
+            fx(() -> {
+                ModuloAulaController modulo = campo(aule(), "modulo");
+                compilaAula(modulo, "e1-103", "aula 5", "E1", "1", "80", Dotazione.PROIETTORE);
+                modulo.onConferma();
+            });
+            salvaModale("37-modulo-aula-nome-presente");
+        });
+        passo("38-modulo-aula-edificio-scelto", () -> {
+            apri(aule()::onAggiungi);
+            fx(() -> {
+                ModuloAulaController modulo = campo(aule(), "modulo");
+                scrivi(modulo, "codice", "e2");
+                scrivi(modulo, "nome", "laboratorio di reti");
+                ComboBox<Edificio> edificio = campo(modulo, "edificio");
+                edificio.setValue(edificio.getItems().get(1));
+            });
+            salvaModale("38-modulo-aula-edificio-scelto");
         });
         passo("15-modulo-aula-modifica", () -> {
             fx(() -> seleziona(tabella(aule()), aula("E1-101")));
@@ -608,7 +634,7 @@ public final class AnteprimaSchermate {
     }
 
     /**
-     * @brief Operazioni che cambiano l'archivio: avviso di strumentazione, inserimenti, cancellazione con esito parziale.
+     * @brief Operazioni che cambiano l'archivio: avvisi di strumentazione, inserimenti, cancellazioni con esito dell'invio.
      *
      * Sono eseguite per ultime perché cambiano i dati mostrati dalle altre anteprime.
      */
@@ -620,7 +646,7 @@ public final class AnteprimaSchermate {
                 TableView<Aula> elenco = tabella(aule());
                 Aula magna = trova(elenco.getItems(), aula("E2-001"));
                 avviso.set(demo.aule.modifica(magna, magna.getNome(), magna.getEdificio(), magna.getPiano(),
-                        magna.getCapienza(), EnumSet.of(Dotazione.PRESE_ELETTRICHE)).get());
+                        magna.getCapienza(), EnumSet.of(Dotazione.PRESE_ELETTRICHE)).getAvvisoPerdita().get());
                 aule().aggiornaElenco();
             });
             ModuloAulaController modulo = campo(aule(), "modulo");
@@ -663,6 +689,35 @@ public final class AnteprimaSchermate {
             pausa();
             pausa();
             salva("35-prenotazione-aggiunta");
+            fx(AnteprimaSchermate::togliAvvisi);
+        });
+        passo("39-nuova-strumentazione-inviata", () -> {
+            fx(() -> {
+                principale.mostraAule();
+                seleziona(tabella(aule()), aula("E1-101"));
+            });
+            apri(aule()::onModifica);
+            fx(() -> {
+                ModuloAulaController modulo = campo(aule(), "modulo");
+                Map<Dotazione, CheckBox> caselle = campo(modulo, "caselle");
+                caselle.get(Dotazione.LAVAGNA_INTERATTIVA).setSelected(true);
+                modulo.onConferma();
+            });
+            pausa();
+            pausa();
+            salva("39-nuova-strumentazione-inviata");
+            fx(AnteprimaSchermate::togliAvvisi);
+        });
+        passo("40-docente-eliminato", () -> {
+            fx(() -> {
+                principale.mostraDocenti();
+                seleziona(tabella(docenti()), docente("mario.rossi" + DOMINIO));
+            });
+            apri(docenti()::onElimina);
+            fx(() -> ((Button) modaleInCima().getScene().getRoot().lookup(PULSANTE_DISTRUTTIVO)).fire());
+            pausa();
+            pausa();
+            salva("40-docente-eliminato");
             fx(AnteprimaSchermate::togliAvvisi);
         });
     }
@@ -815,8 +870,8 @@ public final class AnteprimaSchermate {
      * @param[in] modulo Controller del modulo, già aperto.
      * @param[in] codice Codice.
      * @param[in] nome Nome.
-     * @param[in] edificio Edificio.
-     * @param[in] piano Piano, come lo scrive l'Operatore.
+     * @param[in] edificio Codice dell'edificio da scegliere nell'elenco.
+     * @param[in] piano Piano da scegliere nell'elenco.
      * @param[in] capienza Capienza, come la scrive l'Operatore.
      * @param[in] dotazioni Strumentazione da spuntare.
      */
@@ -824,8 +879,10 @@ public final class AnteprimaSchermate {
             String piano, String capienza, Dotazione... dotazioni) {
         scrivi(modulo, "codice", codice);
         scrivi(modulo, "nome", nome);
-        scrivi(modulo, "edificio", edificio);
-        scrivi(modulo, "piano", piano);
+        ComboBox<Edificio> sceltaEdificio = campo(modulo, "edificio");
+        sceltaEdificio.setValue(trova(sceltaEdificio.getItems(), e -> e.getCodice().equals(edificio)));
+        ComboBox<Integer> sceltaPiano = campo(modulo, "piano");
+        sceltaPiano.setValue(Integer.valueOf(piano));
         scrivi(modulo, "capienza", capienza);
         Map<Dotazione, CheckBox> caselle = campo(modulo, "caselle");
         for (Dotazione dotazione : dotazioni) {

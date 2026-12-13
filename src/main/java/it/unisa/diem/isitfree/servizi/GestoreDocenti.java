@@ -2,8 +2,8 @@
  * @file GestoreDocenti.java
  * @brief Definisce la classe GestoreDocenti.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -11,6 +11,7 @@ import it.unisa.diem.isitfree.dominio.Archivio;
 import it.unisa.diem.isitfree.dominio.CriteriDocenti;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
+import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.persistenza.DepositoDocenti;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import java.util.ArrayList;
@@ -170,7 +171,8 @@ public class GestoreDocenti {
      *
      * L'interfaccia grafica lo chiama prima di chiedere conferma
      * dell'eliminazione: se il risultato è maggiore di zero mostra il numero
-     * e non procede (FI2.13).
+     * e l'elenco delle prenotazioni (FI2.13, FI2.14) e non elimina il
+     * docente, a meno che l'Operatore scelga di cancellarle tutte (FI2.15).
      *
      * @pre `docente != null`
      * @post L'archivio non è modificato.
@@ -183,6 +185,27 @@ public class GestoreDocenti {
      */
     public int contaPrenotazioni(Docente docente) {
         return archivio.prenotazioniDi(docente).size();
+    }
+
+    /**
+     * @brief Restituisce le prenotazioni associate a un docente, passate e future (FI2.14).
+     *
+     * L'interfaccia grafica le elenca quando l'eliminazione del docente è
+     * impedita (FI2.6), prima di proporre di cancellarle tutte (FI2.15).
+     *
+     * @pre `docente != null`
+     * @post L'archivio non è modificato.
+     *
+     * @param[in] docente Docente da esaminare.
+     * @return Lista non modificabile delle prenotazioni di cui il docente è
+     *         responsabile, ordinata per data e ora di inizio; vuota se il
+     *         docente può essere eliminato.
+     * @see #contaPrenotazioni(Docente)
+     * @see GestorePrenotazioni#eliminaTutteDi(Docente)
+     * @see Archivio#prenotazioniDi(Docente)
+     */
+    public List<Prenotazione> prenotazioniDi(Docente docente) {
+        return archivio.prenotazioniDi(docente);
     }
 
     /**

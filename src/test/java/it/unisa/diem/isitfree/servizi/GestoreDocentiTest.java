@@ -2,8 +2,8 @@
  * @file GestoreDocentiTest.java
  * @brief Test di unità della classe GestoreDocenti.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.servizi;
 
@@ -18,6 +18,7 @@ import it.unisa.diem.isitfree.supporto.DatiDiProva;
 import it.unisa.diem.isitfree.supporto.DepositoDocentiInMemoria;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * @brief Verifica i casi d'uso dei docenti (UC5-UC8).
  *
- * Casi di test: UTC32.1–UTC32.15 (modello della lezione 18).
+ * Casi di test: UTC32.1–UTC32.16 (modello della lezione 18).
  */
 public class GestoreDocentiTest {
 
@@ -262,7 +263,7 @@ public class GestoreDocentiTest {
 
     /**
      * @brief UTC32.11 Test GestoreDocenti – Conteggio delle prenotazioni passate e future
-     *        (FI2.15).
+     *        (FI2.13).
      *
      * @par Test items
      * class GestoreDocenti: contaPrenotazioni
@@ -356,5 +357,27 @@ public class GestoreDocentiTest {
         assertThrows(PersistenzaException.class, () -> gestore.elimina(verdi));
         assertTrue(archivio.trovaDocente("luca.verdi@unisa.it").isPresent());
         assertTrue(deposito.trova("luca.verdi@unisa.it").isPresent());
+    }
+
+    /**
+     * @brief UTC32.16 Test GestoreDocenti – Elenco delle prenotazioni di un docente (FI2.14).
+     *
+     * @par Test items
+     * class GestoreDocenti: prenotazioniDi; class Prenotazione: getDocente
+     * @par Input
+     * i tre docenti.
+     * @par Oracle
+     * Rossi: la passata poi la futura, in ordine di data; Bianchi: una; Verdi: nessuna; la
+     * lista restituita non è modificabile.
+     */
+    @Test
+    public void testPrenotazioniDi() {
+        List<Prenotazione> diRossi = gestore.prenotazioniDi(rossi);
+        assertEquals(2, diRossi.size());
+        assertTrue(diRossi.get(0).getIntervallo().getData().isBefore(diRossi.get(1).getIntervallo().getData()));
+        assertEquals(rossi, diRossi.get(0).getDocente());
+        assertEquals(1, gestore.prenotazioniDi(bianchi).size());
+        assertTrue(gestore.prenotazioniDi(verdi).isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> diRossi.clear());
     }
 }

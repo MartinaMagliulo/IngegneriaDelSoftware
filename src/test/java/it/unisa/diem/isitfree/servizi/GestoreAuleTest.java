@@ -2,8 +2,8 @@
  * @file GestoreAuleTest.java
  * @brief Test di unità della classe GestoreAule.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.servizi;
 
@@ -13,10 +13,12 @@ import it.unisa.diem.isitfree.dominio.CriteriAule;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.notifiche.CompositoreMessaggi;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.Messaggio;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.supporto.DatiDiProva;
@@ -25,6 +27,8 @@ import it.unisa.diem.isitfree.supporto.PostaFinta;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -34,11 +38,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * @brief Verifica i casi d'uso delle aule (UC1-UC4) e la proposta di avviso di UC16.
+ * @brief Verifica i casi d'uso delle aule (UC1-UC4), la proposta di avviso di UC16 e l'avviso di nuova strumentazione di UC18.
  *
- * L'orologio è fermo su mercoledì 09/12/2026 ore 09:00.
+ * L'orologio è fermo su mercoledì 09/12/2026 ore 09:00. Gli edifici
+ * registrati sono quelli di DatiDiProva#edifici(): E1 (piani da -1 a 2), E2
+ * (da -1 a 1), F3 (da -1 a 1) e G1 (da -2 a 2).
  *
- * Casi di test: UTC33.1–UTC33.23 (modello della lezione 18).
+ * Casi di test: UTC33.1–UTC33.33 (modello della lezione 18).
  */
 public class GestoreAuleTest {
 
@@ -85,7 +91,7 @@ public class GestoreAuleTest {
         posta = new PostaFinta();
         ServizioNotifiche notifiche = new ServizioNotifiche(posta, new CompositoreMessaggi(),
                 DatiDiProva.OROLOGIO);
-        gestore = new GestoreAule(archivio, deposito, notifiche, DatiDiProva.OROLOGIO);
+        gestore = new GestoreAule(archivio, DatiDiProva.edifici(), deposito, notifiche, DatiDiProva.OROLOGIO);
     }
 
     /**
@@ -175,20 +181,20 @@ public class GestoreAuleTest {
     }
 
     /**
-     * @brief UTC33.5 Test GestoreAule – Inserimento con piano negativo (seminterrato).
+     * @brief UTC33.5 Test GestoreAule – Inserimento al piano più basso dell'edificio (seminterrato, valore limite).
      *
      * @par Test items
      * class GestoreAule: inserisci; class Archivio: trovaAula; class Aula: getDotazioni
      * @par Input
-     * piano -2.
+     * G1-002, edificio G1 (piani da -2 a 2), piano -2.
      * @par Oracle
      * aula inserita con piano -2.
      */
     @Test
     public void testInserisciPianoNegativo() throws DatiNonValidiException, PersistenzaException {
-        Aula nuova = gestore.inserisci("G1-S01", "Aula Interrata", "G1", -2, 20,
+        Aula nuova = gestore.inserisci("G1-002", "Aula Interrata", "G1", -2, 20,
                 dotazioni(Dotazione.PROIETTORE));
-        assertEquals(-2, archivio.trovaAula("G1-S01").get().getPiano());
+        assertEquals(-2, archivio.trovaAula("G1-002").get().getPiano());
         assertEquals(dotazioni(Dotazione.PROIETTORE), nuova.getDotazioni());
     }
 
@@ -257,21 +263,25 @@ public class GestoreAuleTest {
     // -------------------------------------------------------------- modifica
 
     /**
-     * @brief UTC33.9 Test GestoreAule – Modifica senza dotazioni rimosse, con prenotazioni
+     * @brief UTC33.9 Test GestoreAule – Modifica senza cambi di strumentazione, con prenotazioni
      *        future (UC2).
      *
      * @par Test items
-     * class GestoreAule: modifica; class Archivio: trovaAula; class Aula: getNome, getCapienza
+     * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
+     * getInvioNuovaStrumentazione; class Archivio: trovaAula; class Aula: getNome, getCapienza
      * @par Input
-     * Aula Magna, nuovo nome e capienza, aggiunto il computer.
+     * Aula Magna, nuovo nome e capienza, stessa strumentazione.
      * @par Oracle
-     * nessun avviso; stesso oggetto con i nuovi dati; deposito aggiornato; nessuna e-mail.
+     * nessun avviso proposto ed esito dell'invio vuoto; stesso oggetto con i nuovi dati; deposito
+     * aggiornato; nessuna e-mail.
      */
     @Test
     public void testModificaSenzaRimozioni() throws DatiNonValidiException, PersistenzaException {
-        Optional<AvvisoStrumentazione> avviso = gestore.modifica(magna, "Aula Magna Nuova", "E2", 0, 250,
-                dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER));
-        assertFalse(avviso.isPresent());
+        EsitoModificaAula esito = gestore.modifica(magna, "Aula Magna Nuova", "E2", 0, 250,
+                dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO));
+        assertFalse(esito.getAvvisoPerdita().isPresent());
+        assertTrue(esito.getInvioNuovaStrumentazione().getRaggiunti().isEmpty());
+        assertTrue(esito.getInvioNuovaStrumentazione().getNonRaggiunti().isEmpty());
         assertSame(magna, archivio.trovaAula("E2-001").get());
         assertEquals("Aula Magna Nuova", magna.getNome());
         assertEquals(250, magna.getCapienza());
@@ -285,8 +295,9 @@ public class GestoreAuleTest {
      *        proposto (UC16, FI6.8).
      *
      * @par Test items
-     * class GestoreAule: modifica; class AvvisoStrumentazione: getAula, getDotazioniRimosse,
-     * getDocenti, prenotazioniDi; class Aula: getDotazioni
+     * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita; class
+     * AvvisoStrumentazione: getAula, getDotazioniRimosse, getDocenti, prenotazioniDi; class
+     * Aula: getDotazioni
      * @par Input
      * Aula Magna senza proiettore.
      * @par Oracle
@@ -296,7 +307,7 @@ public class GestoreAuleTest {
     @Test
     public void testModificaAvvisoProposto() throws DatiNonValidiException, PersistenzaException {
         Optional<AvvisoStrumentazione> proposta = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
-                dotazioni(Dotazione.IMPIANTO_AUDIO));
+                dotazioni(Dotazione.IMPIANTO_AUDIO)).getAvvisoPerdita();
         assertTrue(proposta.isPresent());
         AvvisoStrumentazione avviso = proposta.get();
         assertSame(magna, avviso.getAula());
@@ -321,7 +332,7 @@ public class GestoreAuleTest {
     public void testModificaRimozioniSenzaPrenotazioniFuture()
             throws DatiNonValidiException, PersistenzaException {
         Optional<AvvisoStrumentazione> avviso = gestore.modifica(laboratorio, "Laboratorio di Informatica",
-                "E1", 1, 40, dotazioni(Dotazione.PROIETTORE, Dotazione.PRESE_ELETTRICHE));
+                "E1", 1, 40, dotazioni(Dotazione.PROIETTORE, Dotazione.PRESE_ELETTRICHE)).getAvvisoPerdita();
         assertFalse(avviso.isPresent());
         assertFalse(laboratorio.getDotazioni().contains(Dotazione.COMPUTER));
     }
@@ -340,7 +351,7 @@ public class GestoreAuleTest {
     public void testModificaSenzaRimozioniSenzaPrenotazioni()
             throws DatiNonValidiException, PersistenzaException {
         assertFalse(gestore.modifica(seminari, "Sala Seminari", "F3", -1, 30,
-                dotazioni(Dotazione.LAVAGNA_INTERATTIVA)).isPresent());
+                dotazioni(Dotazione.LAVAGNA_INTERATTIVA)).getAvvisoPerdita().isPresent());
         assertEquals("Sala Seminari", seminari.getNome());
     }
 
@@ -363,7 +374,7 @@ public class GestoreAuleTest {
                 DatiDiProva.oggi("09:00", "10:00"));
         archivio.aggiungiPrenotazioni(Collections.singletonList(adesso));
         Optional<AvvisoStrumentazione> proposta = gestore.modifica(seminari, "Aula Seminari", "F3", -1, 30,
-                dotazioni());
+                dotazioni()).getAvvisoPerdita();
         assertTrue(proposta.isPresent());
         AvvisoStrumentazione avviso = proposta.get();
         assertEquals(Collections.singletonList(verdi), avviso.getDocenti());
@@ -385,7 +396,8 @@ public class GestoreAuleTest {
         Prenotazione iniziata = DatiDiProva.prenotazione(seminari, verdi,
                 DatiDiProva.oggi("08:00", "10:00"));
         archivio.aggiungiPrenotazioni(Collections.singletonList(iniziata));
-        assertFalse(gestore.modifica(seminari, "Aula Seminari", "F3", -1, 30, dotazioni()).isPresent());
+        assertFalse(gestore.modifica(seminari, "Aula Seminari", "F3", -1, 30, dotazioni())
+                .getAvvisoPerdita().isPresent());
     }
 
     /**
@@ -448,7 +460,7 @@ public class GestoreAuleTest {
     @Test
     public void testInviaAvviso() throws DatiNonValidiException, PersistenzaException {
         AvvisoStrumentazione avviso = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
-                dotazioni(Dotazione.IMPIANTO_AUDIO)).get();
+                dotazioni(Dotazione.IMPIANTO_AUDIO)).getAvvisoPerdita().get();
         EsitoInvio esito = gestore.inviaAvviso(avviso);
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), posta.getDestinatari());
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
@@ -471,7 +483,7 @@ public class GestoreAuleTest {
     public void testInviaAvvisoDocenteNonRaggiunto()
             throws DatiNonValidiException, PersistenzaException {
         AvvisoStrumentazione avviso = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
-                dotazioni(Dotazione.IMPIANTO_AUDIO)).get();
+                dotazioni(Dotazione.IMPIANTO_AUDIO)).getAvvisoPerdita().get();
         posta.fallisciPer(rossi.getEmail());
         EsitoInvio esito = gestore.inviaAvviso(avviso);
         assertEquals(Collections.singletonList(rossi.getEmail()), esito.getNonRaggiunti());
@@ -575,5 +587,253 @@ public class GestoreAuleTest {
         assertThrows(PersistenzaException.class, () -> gestore.elimina(seminari));
         assertTrue(archivio.trovaAula("F3-012").isPresent());
         assertTrue(deposito.trova("F3-012").isPresent());
+    }
+
+    // ------------------------------------------- nuova strumentazione (UC18)
+
+    /**
+     * @brief UTC33.24 Test GestoreAule – Dotazione aggiunta e prenotazioni future: avviso inviato
+     *        senza conferma (UC18; FI6.15, FI6.16).
+     *
+     * @par Test items
+     * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
+     * getInvioNuovaStrumentazione; class EsitoInvio: getRaggiunti, completo; class Messaggio:
+     * getOggetto, getCorpo
+     * @par Input
+     * Aula Magna con in più il computer.
+     * @par Oracle
+     * una sola e-mail per Bianchi e una per Rossi (non per Verdi, che ha solo una prenotazione
+     * passata), con il computer nel testo; esito completo; nessuna proposta di avviso; modifica
+     * salvata.
+     */
+    @Test
+    public void testModificaNuovaStrumentazione() throws DatiNonValidiException, PersistenzaException {
+        EsitoModificaAula esito = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
+                dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER));
+        assertFalse(esito.getAvvisoPerdita().isPresent());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), posta.getDestinatari());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()),
+                esito.getInvioNuovaStrumentazione().getRaggiunti());
+        assertTrue(esito.getInvioNuovaStrumentazione().completo());
+        Messaggio messaggio = posta.getInviati().get(1);
+        assertEquals("Avviso: nuova strumentazione nell'aula E2-001", messaggio.getOggetto());
+        assertTrue(messaggio.getCorpo().contains("- " + Dotazione.COMPUTER.getEtichetta()));
+        assertTrue(magna.getDotazioni().contains(Dotazione.COMPUTER));
+        assertEquals(1, deposito.getAggiornamenti());
+    }
+
+    /**
+     * @brief UTC33.25 Test GestoreAule – Dotazione aggiunta ma solo prenotazioni passate.
+     *
+     * @par Test items
+     * class GestoreAule: modifica; class EsitoModificaAula: getInvioNuovaStrumentazione; class
+     * EsitoInvio: getRaggiunti, getNonRaggiunti
+     * @par Input
+     * laboratorio con in più la lavagna interattiva.
+     * @par Oracle
+     * nessuna e-mail ed esito vuoto; modifica salvata.
+     */
+    @Test
+    public void testModificaNuovaStrumentazioneSenzaPrenotazioniFuture()
+            throws DatiNonValidiException, PersistenzaException {
+        EsitoModificaAula esito = gestore.modifica(laboratorio, "Laboratorio di Informatica", "E1", 1, 40,
+                dotazioni(Dotazione.COMPUTER, Dotazione.PROIETTORE, Dotazione.PRESE_ELETTRICHE,
+                        Dotazione.LAVAGNA_INTERATTIVA));
+        assertTrue(posta.getRicevuti().isEmpty());
+        assertTrue(esito.getInvioNuovaStrumentazione().getRaggiunti().isEmpty());
+        assertTrue(esito.getInvioNuovaStrumentazione().getNonRaggiunti().isEmpty());
+        assertTrue(laboratorio.getDotazioni().contains(Dotazione.LAVAGNA_INTERATTIVA));
+    }
+
+    /**
+     * @brief UTC33.26 Test GestoreAule – Dotazione sostituita: avviso di nuova strumentazione
+     *        inviato e avviso di perdita proposto (UC16, UC18).
+     *
+     * @par Test items
+     * class GestoreAule: modifica; class EsitoModificaAula: getAvvisoPerdita,
+     * getInvioNuovaStrumentazione; class AvvisoStrumentazione: getDotazioniRimosse, getDocenti
+     * @par Input
+     * Aula Magna con il computer al posto del proiettore.
+     * @par Oracle
+     * due e-mail di nuova strumentazione già inviate (Bianchi, Rossi); proposta di avviso per il
+     * proiettore rimosso agli stessi docenti, non ancora inviata.
+     */
+    @Test
+    public void testModificaStrumentazioneSostituita() throws DatiNonValidiException, PersistenzaException {
+        EsitoModificaAula esito = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
+                dotazioni(Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER));
+        assertEquals(2, posta.getRicevuti().size());
+        assertEquals(2, esito.getInvioNuovaStrumentazione().getRaggiunti().size());
+        AvvisoStrumentazione avviso = esito.getAvvisoPerdita().get();
+        assertEquals(dotazioni(Dotazione.PROIETTORE), avviso.getDotazioniRimosse());
+        assertEquals(Arrays.asList(bianchi, rossi), avviso.getDocenti());
+    }
+
+    /**
+     * @brief UTC33.27 Test GestoreAule – Avviso di nuova strumentazione con un docente non
+     *        raggiungibile (FI6.12, FI6.13).
+     *
+     * @par Test items
+     * class GestoreAule: modifica; class EsitoInvio: getRaggiunti, getNonRaggiunti; class Aula:
+     * getDotazioni
+     * @par Input
+     * Aula Magna con in più il computer, posta che fallisce per Rossi.
+     * @par Oracle
+     * Rossi tra i non raggiunti, Bianchi tra i raggiunti; la modifica resta salvata.
+     */
+    @Test
+    public void testModificaNuovaStrumentazioneDocenteNonRaggiunto()
+            throws DatiNonValidiException, PersistenzaException {
+        posta.fallisciPer(rossi.getEmail());
+        EsitoInvio invio = gestore.modifica(magna, "Aula Magna", "E2", 0, 300,
+                dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO, Dotazione.COMPUTER))
+                .getInvioNuovaStrumentazione();
+        assertEquals(Collections.singletonList(rossi.getEmail()), invio.getNonRaggiunti());
+        assertEquals(Collections.singletonList(bianchi.getEmail()), invio.getRaggiunti());
+        assertTrue(magna.getDotazioni().contains(Dotazione.COMPUTER));
+        assertTrue(deposito.trova("E2-001").get().getDotazioni().contains(Dotazione.COMPUTER));
+    }
+
+    // ------------------------------------- formato, omonimie, edifici e piani
+
+    /**
+     * @brief UTC33.28 Test GestoreAule – Codice nel formato sbagliato (FI1.20).
+     *
+     * @par Test items
+     * class GestoreAule: inserisci; class DatiNonValidiException: getErrori
+     * @par Input
+     * "G1001", "g1-001", "G1-01", "G1-0011", "1G-001", "GG-001".
+     * @par Oracle
+     * per ognuno DatiNonValidiException con il solo campo codice e il motivo del formato; nessun
+     * inserimento.
+     */
+    @Test
+    public void testInserisciCodiceFormatoNonValido() {
+        for (final String codice : Arrays.asList("G1001", "g1-001", "G1-01", "G1-0011", "1G-001", "GG-001")) {
+            DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                    () -> gestore.inserisci(codice, "Aula Nuova", "G1", 0, 10, dotazioni()), codice);
+            assertEquals(Collections.singletonMap("codice",
+                    "inserire una lettera maiuscola, una cifra, il trattino e tre cifre (es. E1-103)"),
+                    e.getErrori(), codice);
+        }
+        assertEquals(0, deposito.getInserimenti());
+    }
+
+    /**
+     * @brief UTC33.29 Test GestoreAule – Nome già usato nello stesso edificio (FI1.21).
+     *
+     * @par Test items
+     * class GestoreAule: inserisci, modifica; class DatiNonValidiException: getErrori
+     * @par Input
+     * inserimento di " aula magna " nell'edificio E2; modifica del laboratorio con nome
+     * "Aula Magna" e spostamento in E2.
+     * @par Oracle
+     * DatiNonValidiException con il solo campo nome e il motivo che cita l'edificio E2; archivio
+     * e deposito invariati.
+     */
+    @Test
+    public void testNomeDuplicatoNelloStessoEdificio() {
+        Map<String, String> atteso = Collections.singletonMap("nome",
+                "nome già usato da un'altra aula dell'edificio E2");
+        DatiNonValidiException inserimento = assertThrows(DatiNonValidiException.class,
+                () -> gestore.inserisci("E2-002", " aula magna ", "E2", 0, 50, dotazioni()));
+        assertEquals(atteso, inserimento.getErrori());
+        DatiNonValidiException modifica = assertThrows(DatiNonValidiException.class,
+                () -> gestore.modifica(laboratorio, "Aula Magna", "E2", 1, 40, dotazioni()));
+        assertEquals(atteso, modifica.getErrori());
+        assertEquals(3, archivio.getAule().size());
+        assertEquals("E1", laboratorio.getEdificio());
+        assertEquals(0, deposito.getScritture());
+    }
+
+    /**
+     * @brief UTC33.30 Test GestoreAule – Stesso nome in un altro edificio (FI1.21).
+     *
+     * @par Test items
+     * class GestoreAule: inserisci; class Archivio: trovaAula
+     * @par Input
+     * "Aula Magna" nell'edificio E1.
+     * @par Oracle
+     * aula inserita: il nome deve essere unico solo dentro lo stesso edificio.
+     */
+    @Test
+    public void testNomeUgualeInAltroEdificio() throws DatiNonValidiException, PersistenzaException {
+        gestore.inserisci("E1-001", "Aula Magna", "E1", 0, 200, dotazioni());
+        assertTrue(archivio.trovaAula("E1-001").isPresent());
+    }
+
+    /**
+     * @brief UTC33.31 Test GestoreAule – Edificio non registrato e codice dell'edificio scritto
+     *        in minuscolo (FI1.22).
+     *
+     * @par Test items
+     * class GestoreAule: inserisci, modifica; class DatiNonValidiException: getErrori; class
+     * Aula: getEdificio
+     * @par Input
+     * inserimento nell'edificio "Z9"; inserimento nell'edificio " g1 "; modifica di un'aula
+     * esistente dell'edificio H1, che non è tra quelli registrati, lasciando H1.
+     * @par Oracle
+     * "Z9" e H1 rifiutati con il solo campo edificio; " g1 " accettato e salvato come "G1".
+     */
+    @Test
+    public void testEdificioNonRegistrato() throws DatiNonValidiException, PersistenzaException {
+        Map<String, String> atteso = Collections.singletonMap("edificio", "scegliere un edificio dell'elenco");
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> gestore.inserisci("Z9-001", "Aula Z", "Z9", 0, 10, dotazioni()));
+        assertEquals(atteso, e.getErrori());
+        Aula nuova = gestore.inserisci("G1-003", "Aula Tre", " g1 ", 1, 10, dotazioni());
+        assertEquals("G1", nuova.getEdificio());
+        final Aula vecchia = DatiDiProva.aula("H1-001", "Aula Vecchia", "H1", 0, 20);
+        archivio.aggiungiAula(vecchia);
+        DatiNonValidiException modifica = assertThrows(DatiNonValidiException.class,
+                () -> gestore.modifica(vecchia, "Aula Vecchia", "H1", 0, 25, dotazioni()));
+        assertEquals(atteso, modifica.getErrori());
+        assertEquals(20, vecchia.getCapienza());
+    }
+
+    /**
+     * @brief UTC33.32 Test GestoreAule – Piano fuori dai piani dell'edificio (FI1.23, valori
+     *        limite).
+     *
+     * @par Test items
+     * class GestoreAule: inserisci; class DatiNonValidiException: getErrori
+     * @par Input
+     * edificio E1 (piani da -1 a 2): piani 3 e -2 rifiutati, piani -1 e 2 accettati.
+     * @par Oracle
+     * DatiNonValidiException con il solo campo piano e il motivo con i piani dell'edificio; i
+     * piani agli estremi sono accettati.
+     */
+    @Test
+    public void testPianoFuoriEdificio() throws DatiNonValidiException, PersistenzaException {
+        Map<String, String> atteso = Collections.singletonMap("piano", "l'edificio E1 ha i piani da -1 a 2");
+        for (final int piano : new int[] {3, -2}) {
+            DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                    () -> gestore.inserisci("E1-300", "Aula Alta", "E1", piano, 10, dotazioni()));
+            assertEquals(atteso, e.getErrori());
+        }
+        assertEquals(2, gestore.inserisci("E1-201", "Aula 201", "E1", 2, 10, dotazioni()).getPiano());
+        assertEquals(-1, gestore.inserisci("E1-001", "Aula S1", "E1", -1, 10, dotazioni()).getPiano());
+    }
+
+    /**
+     * @brief UTC33.33 Test GestoreAule – Elenco degli edifici registrati (IU2.5).
+     *
+     * @par Test items
+     * class GestoreAule: getEdifici, trovaEdificio; class Edificio: getCodice
+     * @par Input
+     * edifici di prova; ricerche di " e2 " e "Z9".
+     * @par Oracle
+     * edifici ordinati per codice, elenco non modificabile; " e2 " trova E2, "Z9" nessun
+     * edificio.
+     */
+    @Test
+    public void testElencoEdifici() {
+        List<Edificio> edifici = gestore.getEdifici();
+        assertEquals(Arrays.asList("E1", "E2", "F3", "G1"),
+                Arrays.asList(edifici.get(0).getCodice(), edifici.get(1).getCodice(),
+                        edifici.get(2).getCodice(), edifici.get(3).getCodice()));
+        assertThrows(UnsupportedOperationException.class, () -> edifici.remove(0));
+        assertEquals("E2", gestore.trovaEdificio(" e2 ").get().getCodice());
+        assertFalse(gestore.trovaEdificio("Z9").isPresent());
     }
 }

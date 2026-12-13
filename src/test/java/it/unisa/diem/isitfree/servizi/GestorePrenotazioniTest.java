@@ -2,8 +2,8 @@
  * @file GestorePrenotazioniTest.java
  * @brief Test di unità della classe GestorePrenotazioni.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.0
+ * @date 13 dicembre 2026
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.servizi;
 
@@ -38,12 +38,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * @brief Verifica i casi d'uso delle prenotazioni (UC9-UC13, UC17) e le notifiche che producono.
+ * @brief Verifica i casi d'uso delle prenotazioni (UC9-UC13, UC17), la cancellazione di quelle di un docente da eliminare (UC7) e le notifiche che producono.
  *
  * L'orologio è fermo su mercoledì 09/12/2026 ore 09:00. Il gestore usa il vero
  * ServizioNotifiche con una posta finta, così ogni test controlla anche le e-mail.
  *
- * Casi di test: UTC34.1–UTC34.52 (modello della lezione 18).
+ * Casi di test: UTC34.1–UTC34.55 (modello della lezione 18).
  */
 public class GestorePrenotazioniTest {
 
@@ -1262,6 +1262,80 @@ public class GestorePrenotazioniTest {
                 () -> gestore.eliminaConSuccessive(occorrenze.get(0)));
         assertEquals(occorrenze, archivio.prenotazioniDi(verdi));
         assertEquals(5, deposito.numeroSalvate());
+        assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    // ---------------------------------------------------------- eliminaTutteDi
+
+    /**
+     * @brief UTC34.53 Test GestorePrenotazioni – Cancellazione di tutte le prenotazioni di un
+     *        docente (UC7; FI2.15, FI6.17).
+     *
+     * @par Test items
+     * class GestorePrenotazioni: eliminaTutteDi; class Archivio: prenotazioniDi; class
+     * EsitoInvio: getRaggiunti
+     * @par Input
+     * Bianchi con la prenotazione passata e una futura nell'Aula Magna; Rossi con la sua.
+     * @par Oracle
+     * Bianchi non ha più prenotazioni né in memoria né nel deposito, cancellate con una sola
+     * chiamata; una sola e-mail a Bianchi, con la sola prenotazione futura; la prenotazione di
+     * Rossi resta.
+     */
+    @Test
+    public void testEliminaTutteDi() throws PersistenzaException {
+        Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi, TipoAttivita.ESAME, "Fisica I",
+                DatiDiProva.futuro(6, "14:00", "16:00"), null);
+        aggiungi(Collections.singletonList(futuraBianchi));
+        EsitoInvio esito = gestore.eliminaTutteDi(bianchi);
+        assertTrue(archivio.prenotazioniDi(bianchi).isEmpty());
+        assertFalse(deposito.contiene(passata));
+        assertFalse(deposito.contiene(futuraBianchi));
+        assertEquals(1, deposito.getEliminazioni());
+        assertEquals(Collections.singletonList(bianchi.getEmail()), esito.getRaggiunti());
+        Messaggio inviato = unicaEmail();
+        assertTrue(inviato.getCorpo().contains("Fisica I"));
+        assertFalse(inviato.getCorpo().contains("Analisi Matematica I"));
+        assertTrue(deposito.contiene(esistente));
+    }
+
+    /**
+     * @brief UTC34.54 Test GestorePrenotazioni – Docente con sole prenotazioni passate o senza
+     *        prenotazioni (valori limite).
+     *
+     * @par Test items
+     * class GestorePrenotazioni: eliminaTutteDi; class EsitoInvio: getRaggiunti
+     * @par Input
+     * Bianchi (solo la prenotazione passata); poi Verdi (nessuna prenotazione).
+     * @par Oracle
+     * la prenotazione di Bianchi è cancellata senza e-mail; per Verdi il deposito non è
+     * chiamato; esiti vuoti.
+     */
+    @Test
+    public void testEliminaTutteDiSenzaFuture() throws PersistenzaException {
+        assertTrue(gestore.eliminaTutteDi(bianchi).getRaggiunti().isEmpty());
+        assertFalse(deposito.contiene(passata));
+        assertTrue(gestore.eliminaTutteDi(verdi).getRaggiunti().isEmpty());
+        assertEquals(1, deposito.getEliminazioni());
+        assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    /**
+     * @brief UTC34.55 Test GestorePrenotazioni – Cancellazione non riuscita nel deposito (FI5.6).
+     *
+     * @par Test items
+     * class GestorePrenotazioni: eliminaTutteDi; class Archivio: prenotazioniDi
+     * @par Input
+     * Rossi, deposito guasto.
+     * @par Oracle
+     * PersistenzaException; la prenotazione di Rossi resta in memoria e nel deposito; nessuna
+     * e-mail.
+     */
+    @Test
+    public void testEliminaTutteDiDepositoNonRiuscito() {
+        deposito.falliscaAlProssimo();
+        assertThrows(PersistenzaException.class, () -> gestore.eliminaTutteDi(rossi));
+        assertEquals(Collections.singletonList(esistente), archivio.prenotazioniDi(rossi));
+        assertTrue(deposito.contiene(esistente));
         assertTrue(posta.getRicevuti().isEmpty());
     }
 }

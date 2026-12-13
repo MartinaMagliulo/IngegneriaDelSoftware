@@ -2,12 +2,14 @@
  * @file ServizioNotifiche.java
  * @brief Definisce la classe ServizioNotifiche.
  * @author Daniele Iannone
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
  **/
 package it.unisa.diem.isitfree.notifiche;
 
+import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
+import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -17,6 +19,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @brief Decide a chi scrivere dopo un'operazione e raccoglie l'esito degli invii (BF6).
@@ -144,25 +147,81 @@ public class ServizioNotifiche {
      * @see EsitoInvio
      */
     public EsitoInvio notificaCancellazione(List<Prenotazione> prenotazioni) {
+        Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
+            messaggi.add(compositore.cancellazione(voce.getKey(), voce.getValue()));
+        }
+        return invia(messaggi);
+    }
+
+    /**
+     * @brief Invia l'avviso di nuova strumentazione ai docenti con prenotazioni future nell'aula (FI6.15, FI6.16).
+     *
+     * È chiamato da it.unisa.diem.isitfree.servizi.GestoreAule dopo aver
+     * salvato una modifica che aggiunge dotazioni, senza chiedere conferma
+     * all'Operatore (UC18). Le prenotazioni già iniziate o passate al
+     * momento attuale sono escluse. Le altre sono raggruppate per docente:
+     * ogni docente riceve una sola e-mail con le dotazioni aggiunte e le
+     * proprie prenotazioni future nell'aula, in ordine di data e ora di
+     * inizio. Le e-mail sono inviate nell'ordine dei docenti (per cognome e
+     * nome).
+     *
+     * @pre `aula != null`; `aggiunte != null` e non è vuoto;
+     *      `prenotazioni != null` e tutte le prenotazioni sono nell'aula.
+     * @pre La modifica dell'aula è già salvata (FI6.11).
+     * @post Aula e prenotazioni non sono modificate.
+     *
+     * @param[in] aula Aula modificata, con i dati aggiornati.
+     * @param[in] aggiunte Dotazioni che l'aula ha acquistato con la modifica.
+     * @param[in] prenotazioni Prenotazioni dell'aula da considerare.
+     * @return L'esito, con un indirizzo per ogni docente avvisato; esito
+     *         vuoto se nessuna prenotazione è futura.
+     * @see CompositoreMessaggi#nuovaStrumentazione(Aula, Set<Dotazione>, Docente, List<Prenotazione>)
+     * @see EsitoInvio
+     */
+    public EsitoInvio notificaNuovaStrumentazione(Aula aula, Set<Dotazione> aggiunte,
+            List<Prenotazione> prenotazioni) {
+        Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
+            messaggi.add(compositore.nuovaStrumentazione(aula, aggiunte, voce.getKey(),
+                    voce.getValue()));
+        }
+        return invia(messaggi);
+    }
+
+    /**
+     * @brief Raggruppa per docente le prenotazioni non ancora iniziate.
+     *
+     * È la parte comune agli invii che scrivono una sola e-mail per docente
+     * (FI6.6, FI6.7, FI6.16).
+     *
+     * @param[in] prenotazioni Prenotazioni da raggruppare, in ordine qualsiasi.
+     * @return Per ogni docente con almeno una prenotazione che non inizia
+     *         prima del momento attuale, le sue prenotazioni in ordine di data
+     *         e ora di inizio; i docenti sono in ordine di cognome e nome.
+     */
+    private Map<Docente, List<Prenotazione>> futurePerDocente(List<Prenotazione> prenotazioni) {
         LocalDateTime adesso = LocalDateTime.now(orologio);
-        List<Prenotazione> daComunicare = new ArrayList<>();
+        List<Prenotazione> future = new ArrayList<>();
         for (Prenotazione p : prenotazioni) {
             if (!p.iniziataPrimaDi(adesso)) {
-                daComunicare.add(p);
+                future.add(p);
             }
         }
-        daComunicare.sort(Comparator.<Prenotazione>naturalOrder());
+        future.sort(Comparator.<Prenotazione>naturalOrder());
         Map<Docente, List<Prenotazione>> perDocente = new LinkedHashMap<>();
-        for (Prenotazione p : daComunicare) {
+        for (Prenotazione p : future) {
             perDocente.computeIfAbsent(p.getDocente(), d -> new ArrayList<>()).add(p);
         }
         List<Docente> docenti = new ArrayList<>(perDocente.keySet());
         docenti.sort(Comparator.<Docente>naturalOrder());
-        List<Messaggio> messaggi = new ArrayList<>();
+        Map<Docente, List<Prenotazione>> ordinati = new LinkedHashMap<>();
         for (Docente docente : docenti) {
-            messaggi.add(compositore.cancellazione(docente, perDocente.get(docente)));
+            ordinati.put(docente, perDocente.get(docente));
         }
-        return invia(messaggi);
+        return ordinati;
     }
 
     /**

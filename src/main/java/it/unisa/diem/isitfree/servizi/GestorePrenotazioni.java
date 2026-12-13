@@ -2,8 +2,8 @@
  * @file GestorePrenotazioni.java
  * @brief Definisce la classe GestorePrenotazioni.
  * @author Daniele Iannone
- * @date 11 dicembre 2026
- * @version 1.1
+ * @date 13 dicembre 2026
+ * @version 1.2
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -474,6 +474,39 @@ public class GestorePrenotazioni {
                     && !p.getIntervallo().getData().isBefore(dataIniziale)) {
                 daEliminare.add(p);
             }
+        }
+        return rimuovi(daEliminare);
+    }
+
+    /**
+     * @brief Cancella tutte le prenotazioni di un docente, passate e future (UC7, FI2.15).
+     *
+     * È il primo passo dell'eliminazione di un docente con prenotazioni:
+     * dopo questa chiamata il docente non ha più prenotazioni e
+     * GestoreDocenti#elimina(Docente) può eliminarlo (FI2.6). Le
+     * prenotazioni sono cancellate dal deposito in un'unica transazione
+     * (NF9); il docente riceve una sola e-mail con le prenotazioni non ancora
+     * iniziate che sono state cancellate (FI6.6, FI6.7, FI6.17).
+     *
+     * @pre `docente != null`
+     * @post Se il metodo termina normalmente, nessuna prenotazione
+     *       dell'archivio o del deposito ha `docente` come responsabile.
+     * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
+     *       cambiati e nessuna e-mail è stata inviata.
+     *
+     * @param[in] docente Docente di cui cancellare le prenotazioni.
+     * @return L'esito dell'invio; è vuoto se il docente non aveva
+     *         prenotazioni o se erano tutte già iniziate o passate.
+     * @throws PersistenzaException se la cancellazione non riesce; in questo
+     *         caso nessuna prenotazione è stata cancellata (FI5.6, FI5.8).
+     * @see Archivio#prenotazioniDi(Docente)
+     * @see GestoreDocenti#elimina(Docente)
+     * @see ServizioNotifiche#notificaCancellazione(List<Prenotazione>)
+     */
+    public EsitoInvio eliminaTutteDi(Docente docente) throws PersistenzaException {
+        List<Prenotazione> daEliminare = new ArrayList<>(archivio.prenotazioniDi(docente));
+        if (daEliminare.isEmpty()) {
+            return new EsitoInvio();
         }
         return rimuovi(daEliminare);
     }

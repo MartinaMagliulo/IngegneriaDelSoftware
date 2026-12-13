@@ -114,10 +114,10 @@ Tutti i package risiedono sotto `it.unisa.diem.isitfree`:
 - Le credenziali del **server SMTP remoto** del gruppo (porta 587 con STARTTLS oppure 465 con SSL)
 
 ### 1. Preparazione del database locale
-Lo script `scripts/db-locale` crea i ruoli e i database `isitfree` (applicazione) e `isitfree_test` (test automatici), applica lo schema (che registra anche l'elenco fisso degli edifici E1, E2 ed E3 con i loro piani) e genera i file di configurazione locali. Si può eseguire più volte: crea solo ciò che manca e non cancella dati.
+Lo script `scripts/db-locale` crea i ruoli e i database `isitfree` (applicazione) e `isitfree_test` (test automatici), applica lo schema (che registra anche l'elenco fisso degli edifici E1 ed E2 con i loro piani) e genera i file di configurazione locali. Si può eseguire più volte: crea solo ciò che manca e non cancella dati.
 
 ```powershell
-# Windows (PowerShell); -DatiDemo carica 12 aule, 24 docenti e alcune prenotazioni dimostrative
+# Windows (PowerShell); -DatiDemo carica 10 aule, 24 docenti e alcune prenotazioni dimostrative
 powershell -ExecutionPolicy Bypass -File scripts\db-locale.ps1 -DatiDemo
 ```
 

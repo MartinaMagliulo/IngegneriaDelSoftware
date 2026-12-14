@@ -141,6 +141,9 @@ public final class Dialoghi {
     /** @brief Icona di una prenotazione ricorrente (frecce circolari), viewBox 24. */
     static final String ICONA_SERIE = "M17 2.5l3.5 3.5L17 9.5M3.5 11.5V10a4 4 0 0 1 4-4h13M7 21.5L3.5 18 7 14.5M20.5 12.5V14a4 4 0 0 1-4 4h-13";
 
+    /** @brief Icona dell'indisponibilità temporanea (orologio), viewBox 24. */
+    static final String ICONA_OROLOGIO = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 7v5l3 2";
+
     /** @brief Icona generica per una dotazione senza disegno dedicato (viewBox 16). */
     private static final String ICONA_DOTAZIONE_GENERICA = "M3 3h10v10H3zM5.5 8l2 2 3-4";
 

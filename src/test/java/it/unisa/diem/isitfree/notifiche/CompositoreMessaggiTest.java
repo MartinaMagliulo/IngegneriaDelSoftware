@@ -10,9 +10,11 @@ package it.unisa.diem.isitfree.notifiche;
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
 import it.unisa.diem.isitfree.supporto.DatiDiProva;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -328,5 +330,63 @@ public class CompositoreMessaggiTest {
                 "- " + Dotazione.LAVAGNA_INTERATTIVA.getEtichetta(), "14/12/2026", "09:05",
                 "Analisi Matematica I");
         assertFalse(m.getCorpo().contains("Seminario di Robotica"));
+    }
+
+    /**
+     * @brief UTC26.12 Test CompositoreMessaggi – Cancellazione di una prenotazione per «Aula Cancellata» (UC3, FI6.18).
+     */
+    @Test
+    public void testCancellazioneAulaSingola() {
+        Messaggio m = compositore.cancellazioneAula(rossi, Collections.singletonList(singola));
+        assertEquals("mario.rossi@unisa.it", m.getDestinatario());
+        assertEquals("Prenotazione cancellata (Aula Cancellata) – E2-001 – 14/12/2026",
+                m.getOggetto());
+        assertContiene(m.getCorpo(), "Gentile prof. Mario Rossi,",
+                "Causa della cancellazione: Aula Cancellata.",
+                DESCRIZIONE_MAGNA, "Analisi Matematica I", "14/12/2026", "09:05", "11:00", FIRMA);
+    }
+
+    /**
+     * @brief UTC26.13 Test CompositoreMessaggi – Cancellazione di più prenotazioni per «Aula Cancellata» (UC3, FI6.18).
+     */
+    @Test
+    public void testCancellazioneAulaPiuDate() {
+        Messaggio m = compositore.cancellazioneAula(rossi, serie.subList(0, 2));
+        assertEquals("Prenotazioni cancellate (Aula Cancellata) – E2-001", m.getOggetto());
+        assertContiene(m.getCorpo(), "Causa della cancellazione: Aula Cancellata.",
+                DESCRIZIONE_MAGNA, DatiDiProva.DENOMINAZIONE);
+        assertInOrdine(m.getCorpo(), "14/12/2026", "21/12/2026");
+    }
+
+    /**
+     * @brief UTC26.14 Test CompositoreMessaggi – Avviso di indisponibilità temporanea con timeout (UC19, FI6.19).
+     */
+    @Test
+    public void testIndisponibilitaAula() throws Exception {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 20));
+        Messaggio m = compositore.indisponibilitaAula(
+                magna, periodo, rossi, Collections.singletonList(singola));
+        assertEquals("mario.rossi@unisa.it", m.getDestinatario());
+        assertEquals("Avviso: aula E2-001 non disponibile (14/12/2026 – 20/12/2026)", m.getOggetto());
+        assertContiene(m.getCorpo(), "Gentile prof. Mario Rossi,", DESCRIZIONE_MAGNA,
+                "Aula non disponibile tra 14/12/2026 e 20/12/2026",
+                "non sono state cancellate", "timeout", "14/12/2026", "Analisi Matematica I", FIRMA);
+    }
+
+    /**
+     * @brief UTC26.15 Test CompositoreMessaggi – Avviso di aula nuovamente disponibile (UC19, FI6.20).
+     */
+    @Test
+    public void testAulaDisponibile() throws Exception {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 20));
+        Messaggio m = compositore.aulaDisponibile(
+                magna, periodo, rossi, Collections.singletonList(singola));
+        assertEquals("mario.rossi@unisa.it", m.getDestinatario());
+        assertEquals("Avviso: aula E2-001 nuovamente disponibile", m.getOggetto());
+        assertContiene(m.getCorpo(), "Gentile prof. Mario Rossi,", DESCRIZIONE_MAGNA,
+                "tornata nuovamente disponibile", "14/12/2026", "20/12/2026",
+                "timeout", "Analisi Matematica I", FIRMA);
     }
 }

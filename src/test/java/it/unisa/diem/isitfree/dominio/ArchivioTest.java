@@ -1191,4 +1191,15 @@ public class ArchivioTest {
     public void testRimuoviPrenotazioniNull() {
         assertThrows(IllegalArgumentException.class, () -> archivio.rimuoviPrenotazioni(null));
     }
+
+    /**
+     * @brief UTC15.61 Test Archivio – auleLibere() esclude le aule indisponibili nella data richiesta (FI1.26).
+     */
+    @Test
+    public void testAuleLibereEscludeIndisponibili() throws DatiNonValidiException {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(lunedi, lunedi.plusDays(2));
+        c3.aggiornaDa(c3.conIndisponibilita(periodo));
+        assertFalse(archivio.auleLibere(intervallo(lunedi, "09:00", "11:00")).contains(c3));
+        assertTrue(archivio.auleLibere(intervallo(lunedi.plusDays(3), "09:00", "11:00")).contains(c3));
+    }
 }

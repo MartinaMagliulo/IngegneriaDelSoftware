@@ -2,25 +2,29 @@
  * @file DepositoAuleJdbc.java
  * @brief Definisce la classe DepositoAuleJdbc.
  * @author Federica Salerno
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 14 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.persistenza.jdbc;
 
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.persistenza.DepositoAule;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -44,19 +48,22 @@ public class DepositoAuleJdbc implements DepositoAule {
 
     /** @brief Lettura di tutte le aule. */
     private static final String SQL_LEGGI_AULE =
-            "SELECT codice, nome, edificio, piano, capienza FROM aula";
+            "SELECT codice, nome, edificio, piano, capienza, indisponibile_dal, indisponibile_al "
+            + "FROM aula";
     /** @brief Lettura di tutte le dotazioni delle aule. */
     private static final String SQL_LEGGI_DOTAZIONI =
             "SELECT aula_codice, dotazione FROM aula_dotazione";
     /** @brief Inserimento di un'aula. */
     private static final String SQL_INSERISCI_AULA =
-            "INSERT INTO aula (codice, nome, edificio, piano, capienza) VALUES (?, ?, ?, ?, ?)";
+            "INSERT INTO aula (codice, nome, edificio, piano, capienza, indisponibile_dal, "
+            + "indisponibile_al) VALUES (?, ?, ?, ?, ?, ?, ?)";
     /** @brief Inserimento di una dotazione di un'aula. */
     private static final String SQL_INSERISCI_DOTAZIONE =
             "INSERT INTO aula_dotazione (aula_codice, dotazione) VALUES (?, ?)";
     /** @brief Aggiornamento di un'aula; restituisce il codice come è salvato. */
     private static final String SQL_AGGIORNA_AULA =
-            "UPDATE aula SET nome = ?, edificio = ?, piano = ?, capienza = ? "
+            "UPDATE aula SET nome = ?, edificio = ?, piano = ?, capienza = ?, "
+            + "indisponibile_dal = ?, indisponibile_al = ? "
             + "WHERE lower(codice) = lower(?) RETURNING codice";
     /** @brief Cancellazione delle dotazioni di un'aula. */
     private static final String SQL_ELIMINA_DOTAZIONI =
@@ -112,7 +119,9 @@ public class DepositoAuleJdbc implements DepositoAule {
                     }
                     aule.add(creaAula(codice, righe.getString("nome"),
                             righe.getString("edificio"), righe.getInt("piano"),
-                            righe.getInt("capienza"), dotazioniAula));
+                            righe.getInt("capienza"), dotazioniAula,
+                            righe.getObject("indisponibile_dal", LocalDate.class),
+                            righe.getObject("indisponibile_al", LocalDate.class)));
                 }
             }
             return aule;
@@ -164,9 +173,14 @@ public class DepositoAuleJdbc implements DepositoAule {
      * @throws PersistenzaException se i dati non rispettano le regole di Aula.
      */
     private static Aula creaAula(String codice, String nome, String edificio, int piano,
-            int capienza, Set<Dotazione> dotazioni) throws PersistenzaException {
+            int capienza, Set<Dotazione> dotazioni, LocalDate indisponibileDal,
+            LocalDate indisponibileAl) throws PersistenzaException {
         try {
-            return new Aula(codice, nome, edificio, piano, capienza, dotazioni);
+            PeriodoIndisponibilita periodo = null;
+            if (indisponibileDal != null || indisponibileAl != null) {
+                periodo = new PeriodoIndisponibilita(indisponibileDal, indisponibileAl);
+            }
+            return new Aula(codice, nome, edificio, piano, capienza, dotazioni, periodo);
         } catch (DatiNonValidiException e) {
             throw new PersistenzaException(String.format(MESSAGGIO_AULA_NON_VALIDA, codice), e);
         }
@@ -192,6 +206,7 @@ public class DepositoAuleJdbc implements DepositoAule {
                 comando.setString(3, aula.getEdificio());
                 comando.setInt(4, aula.getPiano());
                 comando.setInt(5, aula.getCapienza());
+                impostaIndisponibilita(comando, 6, 7, aula.getIndisponibilita());
                 comando.executeUpdate();
             }
             inserisciDotazioni(connessione, aula.getCodice(), aula.getDotazioni());
@@ -220,7 +235,8 @@ public class DepositoAuleJdbc implements DepositoAule {
                 comando.setString(2, aula.getEdificio());
                 comando.setInt(3, aula.getPiano());
                 comando.setInt(4, aula.getCapienza());
-                comando.setString(5, aula.getCodice());
+                impostaIndisponibilita(comando, 5, 6, aula.getIndisponibilita());
+                comando.setString(7, aula.getCodice());
                 try (ResultSet righe = comando.executeQuery()) {
                     if (!righe.next()) {
                         throw new PersistenzaException(
@@ -236,6 +252,26 @@ public class DepositoAuleJdbc implements DepositoAule {
             inserisciDotazioni(connessione, codiceSalvato, aula.getDotazioni());
             return null;
         });
+    }
+
+    /**
+     * @brief Imposta le colonne `indisponibile_dal` e `indisponibile_al` in un comando SQL.
+     *
+     * @param[in,out] comando Istruzione preparata.
+     * @param[in] indiceDal Indice del parametro `indisponibile_dal`.
+     * @param[in] indiceAl Indice del parametro `indisponibile_al`.
+     * @param[in] indisponibilita Eventuale periodo di indisponibilità.
+     * @throws SQLException se un parametro non si può impostare.
+     */
+    private static void impostaIndisponibilita(PreparedStatement comando, int indiceDal,
+            int indiceAl, Optional<PeriodoIndisponibilita> indisponibilita) throws SQLException {
+        if (indisponibilita.isPresent()) {
+            comando.setObject(indiceDal, indisponibilita.get().getDataInizio());
+            comando.setObject(indiceAl, indisponibilita.get().getDataFine());
+        } else {
+            comando.setNull(indiceDal, Types.DATE);
+            comando.setNull(indiceAl, Types.DATE);
+        }
     }
 
     /**

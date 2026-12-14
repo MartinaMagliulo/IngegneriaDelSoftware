@@ -256,7 +256,7 @@ public class DepositoAuleInMemoria implements DepositoAule {
     private static Aula copia(Aula aula) {
         try {
             return new Aula(aula.getCodice(), aula.getNome(), aula.getEdificio(), aula.getPiano(),
-                    aula.getCapienza(), aula.getDotazioni());
+                    aula.getCapienza(), aula.getDotazioni(), aula.getIndisponibilita().orElse(null));
         } catch (DatiNonValidiException e) {
             // un'aula esistente rispetta già le invarianti
             throw new IllegalStateException(e);

@@ -2,8 +2,8 @@
  * @file GestorePrenotazioni.java
  * @brief Definisce la classe GestorePrenotazioni.
  * @author Daniele Iannone
- * @date 13 dicembre 2026
- * @version 1.2
+ * @date 14 dicembre 2026
+ * @version 1.3
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -14,6 +14,7 @@ import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.dominio.Intervallo;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.Settimana;
@@ -22,6 +23,7 @@ import it.unisa.diem.isitfree.notifiche.EsitoInvio;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.DepositoPrenotazioni;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
+import it.unisa.diem.isitfree.util.Formati;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -77,6 +79,9 @@ import java.util.UUID;
  */
 public class GestorePrenotazioni {
 
+    /** @brief Nome del campo aula nelle segnalazioni di errore. */
+    private static final String CAMPO_AULA = "aula";
+
     /** @brief Nome del campo data nelle segnalazioni di errore. */
     private static final String CAMPO_DATA = "data";
 
@@ -95,6 +100,10 @@ public class GestorePrenotazioni {
     /** @brief Motivo di errore per una data di termine precedente alla data iniziale (FI3.9). */
     private static final String MOTIVO_TERMINE_PRECEDENTE =
             "deve essere uguale o successiva alla data della prenotazione";
+
+    /** @brief Motivo di errore per un'aula temporaneamente non disponibile (FI1.26). */
+    private static final String MOTIVO_AULA_INDISPONIBILE =
+            "l'aula non è disponibile tra %s e %s";
 
     /** @brief Messaggio per la modifica di una prenotazione già iniziata (FI4.11). */
     private static final String MESSAGGIO_GIA_INIZIATA =
@@ -316,6 +325,15 @@ public class GestorePrenotazioni {
         // la prima occorrenza è controllata come una prenotazione singola
         candidata(UUID.randomUUID(), aula, docente, tipo, denominazione, intervallo, null, errori);
         Serie serie = nuovaSerie(intervallo, dataTermine, errori);
+        if (serie != null && aula != null && !errori.containsKey(CAMPO_AULA)
+                && !errori.containsKey(CAMPO_DATA_TERMINE)) {
+            for (LocalDate data : serie.dateOccorrenze(intervallo.getData())) {
+                verificaAulaDisponibile(aula, data, errori);
+                if (errori.containsKey(CAMPO_AULA)) {
+                    break;
+                }
+            }
+        }
         segnala(errori);
         List<Prenotazione> occorrenze = new ArrayList<>();
         for (LocalDate data : serie.dateOccorrenze(intervallo.getData())) {
@@ -511,6 +529,41 @@ public class GestorePrenotazioni {
         return rimuovi(daEliminare);
     }
 
+    /**
+     * @brief Cancella tutte le prenotazioni di un'aula, passate e future, indicando causa «Aula Cancellata» (UC3, FI1.25, FI6.18).
+     *
+     * È il primo passo dell'eliminazione di un'aula con prenotazioni: dopo
+     * questa chiamata l'aula non ha più prenotazioni e GestoreAule#elimina(Aula)
+     * può eliminarla (FI1.6). Le prenotazioni sono cancellate dal deposito in
+     * un'unica transazione (NF9); ogni docente con prenotazioni non ancora
+     * iniziate nell'aula riceve una sola e-mail che indica la causa della
+     * cancellazione come «Aula Cancellata» (FI6.18).
+     *
+     * @pre `aula != null`
+     * @post Se il metodo termina normalmente, nessuna prenotazione
+     *       dell'archivio o del deposito riferisce `aula`.
+     * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
+     *       cambiati e nessuna e-mail è stata inviata.
+     *
+     * @param[in] aula Aula di cui cancellare le prenotazioni.
+     * @return L'esito dell'invio; è vuoto se l'aula non aveva prenotazioni o
+     *         se erano tutte già iniziate o passate.
+     * @throws PersistenzaException se la cancellazione non riesce; in questo
+     *         caso nessuna prenotazione è stata cancellata (FI5.6, FI5.8).
+     * @see Archivio#prenotazioniDi(Aula)
+     * @see GestoreAule#elimina(Aula)
+     * @see ServizioNotifiche#notificaCancellazioneAula(List)
+     */
+    public EsitoInvio eliminaTutteDi(Aula aula) throws PersistenzaException {
+        List<Prenotazione> daEliminare = new ArrayList<>(archivio.prenotazioniDi(aula));
+        if (daEliminare.isEmpty()) {
+            return new EsitoInvio();
+        }
+        deposito.elimina(daEliminare);
+        archivio.rimuoviPrenotazioni(daEliminare);
+        return notifiche.notificaCancellazioneAula(daEliminare);
+    }
+
     // ------------------------------------------------------------ parti comuni
 
     /**
@@ -540,8 +593,26 @@ public class GestorePrenotazioni {
         } catch (DatiNonValidiException e) {
             errori.putAll(e.getErrori());
         }
+        verificaAulaDisponibile(aula, intervallo.getData(), errori);
         verificaNonIniziato(intervallo, errori);
         return candidata;
+    }
+
+    /**
+     * @brief Controlla che l'aula non sia temporaneamente indisponibile nella data indicata (FI1.26).
+     *
+     * @param[in] aula Aula richiesta; può essere `null`.
+     * @param[in] data Data richiesta.
+     * @param[in,out] errori Riceve il campo `aula` se l'aula è indisponibile in `data`.
+     */
+    private static void verificaAulaDisponibile(Aula aula, LocalDate data,
+            Map<String, String> errori) {
+        if (aula != null && data != null && aula.isIndisponibileIn(data)) {
+            PeriodoIndisponibilita periodo = aula.getIndisponibilita().get();
+            errori.put(CAMPO_AULA, String.format(MOTIVO_AULA_INDISPONIBILE,
+                    Formati.data(periodo.getDataInizio()),
+                    Formati.data(periodo.getDataFine())));
+        }
     }
 
     /**

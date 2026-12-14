@@ -12,6 +12,7 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
@@ -30,6 +31,7 @@ import it.unisa.diem.isitfree.servizi.GestoreDocenti;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
 import it.unisa.diem.isitfree.supporto.DatiDiProva;
 import it.unisa.diem.isitfree.supporto.PostaFinta;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -281,5 +283,27 @@ public class IntegrazioneDatabaseTest {
                 () -> senzaDatabase.inserisci("luca.verdi@unisa.it", "Luca", "Verdi"));
         assertEquals(Arrays.asList(bianchi, rossi), archivio.getDocenti());
         assertEquals(2, DatabaseDiProva.conta(database, "docente"));
+    }
+
+    /**
+     * @brief ITC2.5 Test integrazione dei gestori con il database di prova – Indisponibilità temporanea e ripristino salvati su PostgreSQL (UC19, FI1.26-FI1.29).
+     */
+    @Test
+    public void testIndisponibilitaTemporaneaSuDatabase() throws Exception {
+        gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
+                DatiDiProva.futuro(5, "09:00", "11:00"));
+        LocalDate inizio = DatiDiProva.OGGI.plusDays(1);
+        LocalDate fine = DatiDiProva.OGGI.plusDays(10);
+        gestoreAule.impostaIndisponibilita(magna, inizio, fine);
+
+        Archivio riletto = carica(database);
+        ConfrontoArchivi.assertStessoContenuto(archivio, riletto);
+        assertEquals(new PeriodoIndisponibilita(inizio, fine),
+                riletto.trovaAula("E2-001").get().getIndisponibilita().get());
+
+        gestoreAule.rendiDisponibile(magna);
+        Archivio dopoRipristino = carica(database);
+        ConfrontoArchivi.assertStessoContenuto(archivio, dopoRipristino);
+        assertFalse(dopoRipristino.trovaAula("E2-001").get().getIndisponibilita().isPresent());
     }
 }

@@ -2,8 +2,8 @@
  * @file AuleController.java
  * @brief Definisce la classe AuleController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.1
+ * @date 14 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -11,13 +11,18 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.CriteriAule;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
+import it.unisa.diem.isitfree.dominio.Prenotazione;
+import it.unisa.diem.isitfree.notifiche.EsitoInvio;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
+import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
 import it.unisa.diem.isitfree.servizi.OperazioneNonConsentitaException;
 import it.unisa.diem.isitfree.util.Formati;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -28,7 +33,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
 import javafx.event.EventHandler;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -131,6 +139,18 @@ public class AuleController {
     /** @brief Suggerimento del pulsante di eliminazione in una riga. */
     private static final String ELIMINA = "Elimina";
 
+    /** @brief Suggerimento del pulsante di indisponibilità quando l'aula è disponibile. */
+    private static final String RENDI_NON_DISPONIBILE = "Rendi non disponibile";
+
+    /** @brief Suggerimento del pulsante di indisponibilità quando l'aula è già non disponibile. */
+    private static final String GESTISCI_INDISPONIBILITA = "Gestisci indisponibilità";
+
+    /** @brief Testo del badge di un'aula temporaneamente indisponibile: data fine. */
+    private static final String BADGE_NON_DISPONIBILE = "Non disponibile fino al %s";
+
+    /** @brief Suggerimento del badge di indisponibilità: data inizio e data fine. */
+    private static final String TOOLTIP_NON_DISPONIBILE = "Aula non disponibile tra %s e %s";
+
     /** @brief Titolo della conferma di eliminazione (IU4.1). */
     private static final String TITOLO_ELIMINA = "Eliminare l'aula?";
 
@@ -141,16 +161,54 @@ public class AuleController {
     /** @brief Pulsante della conferma di eliminazione. */
     private static final String PULSANTE_ELIMINA = "Elimina aula";
 
-    /** @brief Titolo del dialogo di blocco (FI1.18). */
-    private static final String TITOLO_BLOCCO = "Impossibile eliminare l'aula";
+    /** @brief Titolo del dialogo di blocco (FI1.18, FI1.24, IU4.5). */
+    private static final String TITOLO_BLOCCO = "L'aula ha prenotazioni associate";
 
     /** @brief Descrizione del dialogo di blocco. */
-    private static final String DESCRIZIONE_BLOCCO = "All'aula sono associate prenotazioni, passate o "
-            + "future: finché esistono, l'aula non si può eliminare.";
+    private static final String DESCRIZIONE_BLOCCO = "Finché ha prenotazioni, passate o future, l'aula "
+            + "non si può eliminare. Puoi eliminarle tutte qui e procedere poi all'eliminazione dell'aula.";
 
-    /** @brief Suggerimento del dialogo di blocco. */
-    private static final String NOTA_BLOCCO =
-            "Per eliminare l'aula, cancella prima le sue prenotazioni dalla sezione Prenotazioni.";
+    /** @brief Nota del dialogo di blocco con più prenotazioni future (FI6.18). */
+    private static final String NOTA_BLOCCO = "Tutte le prenotazioni elencate saranno cancellate. Per le %d "
+            + "non ancora iniziate i docenti riceveranno un'e-mail con causa «Aula Cancellata». Al termine "
+            + "potrai confermare l'eliminazione dell'aula. L'operazione non si può annullare.";
+
+    /** @brief Nota del dialogo di blocco con una sola prenotazione futura. */
+    private static final String NOTA_BLOCCO_UNA = "Tutte le prenotazioni elencate saranno cancellate. Per "
+            + "quella non ancora iniziata il docente riceverà un'e-mail con causa «Aula Cancellata». Al "
+            + "termine potrai confermare l'eliminazione dell'aula. L'operazione non si può annullare.";
+
+    /** @brief Nota del dialogo di blocco quando tutte le prenotazioni sono già iniziate o passate. */
+    private static final String NOTA_BLOCCO_PASSATE = "Tutte le prenotazioni elencate, già passate, saranno "
+            + "cancellate. Al termine potrai confermare l'eliminazione dell'aula. L'operazione non si può "
+            + "annullare.";
+
+    /** @brief Pulsante del dialogo di blocco (FI1.25). */
+    private static final String PULSANTE_ELIMINA_PRENOTAZIONI = "Elimina tutte le prenotazioni";
+
+    /** @brief Titolo dell'avviso dopo la cancellazione delle prenotazioni dell'aula. */
+    private static final String PRENOTAZIONI_ELIMINATE = "Prenotazioni eliminate";
+
+    /** @brief Testo dell'avviso dopo la cancellazione delle prenotazioni dell'aula. */
+    private static final String PRENOTAZIONI_RIMOSSE = "Le prenotazioni dell'aula %s sono state cancellate.";
+
+    /** @brief Titolo dell'errore quando le prenotazioni non si sono potute cancellare. */
+    private static final String ERRORE_PRENOTAZIONI = "Impossibile cancellare le prenotazioni";
+
+    /** @brief Intestazioni delle colonne della tabellina delle prenotazioni. */
+    private static final String[] COLONNE_PRENOTAZIONI = {"Data", "Orario", "Docente", "Attività"};
+
+    /** @brief Larghezze preferite delle colonne della tabellina delle prenotazioni. */
+    private static final double[] LARGHEZZE_PRENOTAZIONI = {125, 105, 130, 175};
+
+    /** @brief Righe della tabellina visibili senza scorrere. */
+    private static final int RIGHE_VISIBILI = 5;
+
+    /** @brief Altezza di una riga della tabellina (`tabella-compatta`). */
+    private static final double ALTEZZA_RIGA = 34;
+
+    /** @brief Spazio tra parole. */
+    private static final String SPAZIO = " ";
 
     /** @brief Valore della riga "Prenotazioni" di un'aula eliminabile. */
     private static final String NESSUNA_ASSOCIATA = "Nessuna associata";
@@ -175,6 +233,9 @@ public class AuleController {
     /** @brief File FXML del modulo di inserimento e modifica. */
     private static final String FXML_MODULO = "ModuloAula.fxml";
 
+    /** @brief File FXML del modulo di gestione dell'indisponibilità temporanea. */
+    private static final String FXML_INDISPONIBILITA = "ModuloIndisponibilita.fxml";
+
     /** @brief Distanza verticale tra il pulsante "Filtri" e il pannello. */
     private static final double DISTANZA_PANNELLO = 8;
 
@@ -182,8 +243,10 @@ public class AuleController {
     private static final double[] PESI_BANDA = {1.6, 1.4, 1};
 
     private GestoreAule gestore;
+    private GestorePrenotazioni gestorePrenotazioni;
     private CriteriAule criteri;
     private ModuloAulaController modulo;
+    private ModuloIndisponibilitaController moduloIndisponibilita;
 
     /** @brief Azione da eseguire dopo ogni modifica dell'archivio (contatori del menu). */
     private Runnable alCambiamento;
@@ -259,6 +322,9 @@ public class AuleController {
     /** @brief Pulsante "Modifica" della riga di stato. */
     @FXML
     private Button modifica;
+    /** @brief Pulsante "Indisponibilità" della riga di stato. */
+    @FXML
+    private Button indisponibilita;
     /** @brief Pulsante "Elimina" della riga di stato. */
     @FXML
     private Button elimina;
@@ -367,8 +433,9 @@ public class AuleController {
      * @param[in] gestore Gestore della sezione Aule.
      * @see FinestraPrincipaleController#avvia
      */
-    public void collega(GestoreAule gestore) {
+    public void collega(GestoreAule gestore, GestorePrenotazioni gestorePrenotazioni) {
         this.gestore = gestore;
+        this.gestorePrenotazioni = gestorePrenotazioni;
         this.criteri = new CriteriAule();
         FXMLLoader caricatore = new FXMLLoader(AuleController.class.getResource(FXML_MODULO));
         try {
@@ -378,6 +445,15 @@ public class AuleController {
         }
         modulo = caricatore.getController();
         modulo.collega(gestore);
+        FXMLLoader caricatoreIndisp =
+                new FXMLLoader(AuleController.class.getResource(FXML_INDISPONIBILITA));
+        try {
+            caricatoreIndisp.load();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        moduloIndisponibilita = caricatoreIndisp.getController();
+        moduloIndisponibilita.collega(gestore);
         azzeraCampi();
         aggiornaElenco();
     }
@@ -468,16 +544,33 @@ public class AuleController {
     }
 
     /**
+     * @brief Apre il modulo di gestione dell'indisponibilità temporanea per l'aula selezionata (UC19).
+     */
+    @FXML
+    public void onIndisponibilita() {
+        Aula aula = tabella.getSelectionModel().getSelectedItem();
+        if (gestore == null || aula == null) {
+            return;
+        }
+        moduloIndisponibilita.apriPer(aula);
+        if (moduloIndisponibilita.haModificato()) {
+            aggiornaElenco();
+            notificaCambiamento();
+        }
+    }
+
+    /**
      * @brief Elimina l'aula selezionata, dopo i controlli e la conferma (UC3).
      *
-     * Chiede al gestore quante prenotazioni ha l'aula: se ne ha, mostra il
-     * numero e non procede (FI1.18); altrimenti chiede conferma (IU4.1) e, se
-     * l'Operatore conferma, chiama il gestore e aggiorna l'elenco. Un errore
-     * di salvataggio è mostrato con Dialoghi#errore(String).
+     * Chiede al gestore quante prenotazioni ha l'aula: se ne ha, non la
+     * elimina e mostra il numero con l'elenco delle prenotazioni (FI1.18,
+     * FI1.24, IU4.5), offrendo un pulsante per cancellarle tutte con un clic
+     * (FI1.25, con e-mail ai docenti con causa «Aula Cancellata», FI6.18) e
+     * aprire poi la schermata di conferma dell'eliminazione dell'aula; se
+     * invece non ha prenotazioni apre direttamente quella schermata (IU4.1).
      *
      * @see GestoreAule#contaPrenotazioni(Aula)
      * @see GestoreAule#elimina(Aula)
-     * @see Dialoghi#conferma(String)
      */
     @FXML
     public void onElimina() {
@@ -487,9 +580,68 @@ public class AuleController {
         }
         int prenotazioni = gestore.contaPrenotazioni(aula);
         if (prenotazioni > 0) {
-            Dialoghi.blocco(TITOLO_BLOCCO, DESCRIZIONE_BLOCCO, datiAula(aula), prenotazioni, NOTA_BLOCCO);
+            proponiEliminazionePrenotazioni(aula);
             return;
         }
+        confermaEdEliminaAula(aula);
+    }
+
+    /**
+     * @brief Mostra le prenotazioni dell'aula e, se l'Operatore lo chiede, le cancella tutte per poi confermare l'eliminazione dell'aula (FI1.24, FI1.25).
+     *
+     * @param[in] aula Aula da eliminare, con almeno una prenotazione.
+     */
+    private void proponiEliminazionePrenotazioni(final Aula aula) {
+        List<Prenotazione> prenotazioni = gestore.prenotazioniDi(aula);
+        int future = 0;
+        for (Prenotazione prenotazione : prenotazioni) {
+            if (gestorePrenotazioni.modificabile(prenotazione)) {
+                future++;
+            }
+        }
+        String nota = future == 0 ? NOTA_BLOCCO_PASSATE
+                : future == 1 ? NOTA_BLOCCO_UNA : String.format(NOTA_BLOCCO, future);
+        if (!Dialoghi.bloccoConEliminazione(TITOLO_BLOCCO, DESCRIZIONE_BLOCCO, datiAula(aula),
+                prenotazioni.size(), tabellaPrenotazioni(prenotazioni), nota,
+                PULSANTE_ELIMINA_PRENOTAZIONI)) {
+            return;
+        }
+        Dialoghi.inSottofondo(() -> gestorePrenotazioni.eliminaTutteDi(aula),
+            esito -> dopoEliminazionePrenotazioni(aula, esito),
+            causa -> {
+                if (causa instanceof PersistenzaException) {
+                    Dialoghi.errore(ERRORE_PRENOTAZIONI, causa.getMessage());
+                } else {
+                    Dialoghi.erroreImprevisto(causa);
+                }
+                aggiornaElenco();
+                notificaCambiamento();
+            });
+    }
+
+    /**
+     * @brief Aggiorna i contatori, mostra l'esito delle e-mail e apre la conferma di eliminazione dell'aula.
+     *
+     * @param[in] aula Aula da eliminare, ormai senza prenotazioni.
+     * @param[in] esito Esito delle e-mail di cancellazione con causa «Aula Cancellata».
+     */
+    private void dopoEliminazionePrenotazioni(final Aula aula, final EsitoInvio esito) {
+        aggiornaElenco();
+        notificaCambiamento();
+        Dialoghi.avviso(PRENOTAZIONI_ELIMINATE,
+                String.format(PRENOTAZIONI_RIMOSSE, aula.getCodice()));
+        Platform.runLater(() -> {
+            Dialoghi.esitoInvio(esito);
+            confermaEdEliminaAula(aula);
+        });
+    }
+
+    /**
+     * @brief Mostra la schermata di conferma di un'aula senza prenotazioni e, se confermato, la elimina (UC3, IU4.1).
+     *
+     * @param[in] aula Aula priva di prenotazioni associate.
+     */
+    private void confermaEdEliminaAula(Aula aula) {
         Map<String, Node> dati = datiAula(aula);
         Circle pallino = new Circle(4);
         pallino.getStyleClass().add("pallino-successo");
@@ -507,6 +659,55 @@ public class AuleController {
         }
         aggiornaElenco();
         notificaCambiamento();
+    }
+
+    /**
+     * @brief Costruisce la tabellina delle prenotazioni di un'aula (IU4.5).
+     *
+     * @param[in] prenotazioni Prenotazioni dell'aula, in ordine cronologico.
+     * @return La tabellina, in un riquadro con il bordo.
+     */
+    private Node tabellaPrenotazioni(List<Prenotazione> prenotazioni) {
+        TableView<Prenotazione> elenco = new TableView<>(FXCollections.observableArrayList(prenotazioni));
+        elenco.getStyleClass().addAll("tabella", "tabella-compatta");
+        elenco.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        elenco.setFixedCellSize(ALTEZZA_RIGA);
+        elenco.setFocusTraversable(false);
+        List<Function<Prenotazione, String>> testi = Arrays.<Function<Prenotazione, String>>asList(
+            p -> Dialoghi.giornoBreve(p.getIntervallo().getData()) + SPAZIO + Formati.data(p.getIntervallo().getData()),
+            p -> Dialoghi.orario(p.getIntervallo()),
+            p -> p.getDocente().getCognome() + SPAZIO + p.getDocente().getNome(),
+            Prenotazione::getDenominazione);
+        for (int i = 0; i < COLONNE_PRENOTAZIONI.length; i++) {
+            final Function<Prenotazione, String> testo = testi.get(i);
+            TableColumn<Prenotazione, String> colonna = new TableColumn<>(COLONNE_PRENOTAZIONI[i]);
+            colonna.setCellValueFactory(c -> new ReadOnlyStringWrapper(testo.apply(c.getValue())));
+            colonna.setPrefWidth(LARGHEZZE_PRENOTAZIONI[i]);
+            colonna.setSortable(false);
+            colonna.setReorderable(false);
+            if (i == COLONNE_PRENOTAZIONI.length - 1) {
+                colonna.getStyleClass().add("colonna-senza-bordo");
+            }
+            elenco.getColumns().add(colonna);
+        }
+        elenco.setRowFactory(t -> new TableRow<Prenotazione>() {
+            @Override
+            protected void updateItem(Prenotazione p, boolean vuota) {
+                super.updateItem(p, vuota);
+                getStyleClass().remove("passata");
+                if (!vuota && p != null && !gestorePrenotazioni.modificabile(p)) {
+                    getStyleClass().add("passata");
+                }
+            }
+        });
+        double altezza = ALTEZZA_RIGA * (Math.min(prenotazioni.size(), RIGHE_VISIBILI) + 1) + 2;
+        elenco.setMinHeight(altezza);
+        elenco.setPrefHeight(altezza);
+        elenco.setMaxHeight(altezza);
+        VBox riquadro = new VBox(elenco);
+        riquadro.getStyleClass().add("elenco-modale");
+        Dialoghi.arrotonda(riquadro, 8);
+        return riquadro;
     }
 
     /**
@@ -816,6 +1017,7 @@ public class AuleController {
         infoSelezione.setText(aula == null ? NESSUNA_SELEZIONE
                 : SELEZIONATA + aula.getCodice() + PUNTO + aula.getNome());
         modifica.setDisable(aula == null);
+        indisponibilita.setDisable(aula == null);
         elimina.setDisable(aula == null);
     }
 
@@ -872,7 +1074,25 @@ public class AuleController {
             return riga;
         });
         impostaColonna(colonnaTabCodice, null, aula -> Dialoghi.chipCodice(aula.getCodice()));
-        impostaColonna(colonnaTabNome, Aula::getNome, null, "testo-selezionabile");
+        impostaColonna(colonnaTabNome, null, aula -> {
+            Label testo = new Label(aula.getNome());
+            testo.getStyleClass().add("testo-selezionabile");
+            testo.setMinWidth(0);
+            HBox contenuto = new HBox(8, testo);
+            contenuto.setAlignment(Pos.CENTER_LEFT);
+            Optional<PeriodoIndisponibilita> periodo = aula.getIndisponibilita();
+            if (periodo.isPresent()) {
+                Label badge = new Label(String.format(BADGE_NON_DISPONIBILE,
+                        Formati.data(periodo.get().getDataFine())));
+                badge.getStyleClass().add("badge-indisponibile");
+                badge.setMinWidth(Region.USE_PREF_SIZE);
+                Tooltip.install(badge, new Tooltip(String.format(TOOLTIP_NON_DISPONIBILE,
+                        Formati.data(periodo.get().getDataInizio()),
+                        Formati.data(periodo.get().getDataFine()))));
+                contenuto.getChildren().add(badge);
+            }
+            return contenuto;
+        });
         impostaColonna(colonnaTabEdificio, Aula::getEdificio, null);
         impostaColonna(colonnaTabPiano, aula -> String.valueOf(aula.getPiano()), null);
         impostaColonna(colonnaTabCapienza, null, aula -> {
@@ -936,6 +1156,18 @@ public class AuleController {
             tabella.getSelectionModel().select(aula);
             onModifica();
         });
+        Button orologio = new Button();
+        orologio.getStyleClass().setAll("bottone-azione");
+        boolean nonDisponibile = aula.getIndisponibilita().isPresent();
+        orologio.setGraphic(nonDisponibile
+                ? Dialoghi.icona(Dialoghi.ICONA_OROLOGIO, "icona-14", "tratto-ambra")
+                : Dialoghi.icona(Dialoghi.ICONA_OROLOGIO, "icona-14"));
+        orologio.setTooltip(new Tooltip(nonDisponibile ? GESTISCI_INDISPONIBILITA : RENDI_NON_DISPONIBILE));
+        orologio.setFocusTraversable(false);
+        orologio.setOnAction(e -> {
+            tabella.getSelectionModel().select(aula);
+            onIndisponibilita();
+        });
         Button cestino = new Button();
         cestino.getStyleClass().setAll("bottone-azione");
         cestino.setGraphic(Dialoghi.icona(Dialoghi.ICONA_CESTINO, "icona-14", "tratto-rosso"));
@@ -945,7 +1177,7 @@ public class AuleController {
             tabella.getSelectionModel().select(aula);
             onElimina();
         });
-        HBox azioni = new HBox(2, matita, cestino);
+        HBox azioni = new HBox(2, matita, orologio, cestino);
         azioni.setAlignment(Pos.CENTER);
         return azioni;
     }

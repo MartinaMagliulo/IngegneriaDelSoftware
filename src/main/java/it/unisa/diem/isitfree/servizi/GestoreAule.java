@@ -2,8 +2,8 @@
  * @file GestoreAule.java
  * @brief Definisce la classe GestoreAule.
  * @author Daniele Iannone
- * @date 13 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -13,6 +13,7 @@ import it.unisa.diem.isitfree.dominio.CriteriAule;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Edificio;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
@@ -21,6 +22,7 @@ import it.unisa.diem.isitfree.persistenza.DepositoAule;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.util.ConfrontoTesti;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -117,6 +119,16 @@ public class GestoreAule {
     /** @brief Messaggio di eliminazione bloccata da più prenotazioni: codice dell'aula e numero. */
     private static final String MESSAGGIO_PIU_PRENOTAZIONI =
             "L'aula %s ha %s prenotazioni associate e non può essere eliminata.";
+
+    /** @brief Motivo di errore per una data di inizio indisponibilità già trascorsa. */
+    private static final String MOTIVO_INIZIO_TRASCORSO = "la data di inizio è già trascorsa";
+
+    /** @brief Motivo di errore per una data di fine indisponibilità già trascorsa. */
+    private static final String MOTIVO_FINE_TRASCORSA = "la data di fine è già trascorsa";
+
+    /** @brief Messaggio quando si prova a rendere disponibile un'aula che lo è già. */
+    private static final String MESSAGGIO_AULA_GIA_DISPONIBILE =
+            "L'aula %s è già disponibile.";
 
     /**
      * @brief Archivio condiviso in memoria, contenente le aule e le altre
@@ -270,7 +282,7 @@ public class GestoreAule {
     public Aula inserisci(String codice, String nome, String edificio, int piano, int capienza,
             Set<Dotazione> dotazioni) throws DatiNonValidiException, PersistenzaException {
         Map<String, String> errori = new LinkedHashMap<>();
-        Aula nuova = candidata(codice, nome, edificio, piano, capienza, dotazioni, errori);
+        Aula nuova = candidata(codice, nome, edificio, piano, capienza, dotazioni, null, errori);
         if (!errori.containsKey(CAMPO_CODICE)) {
             if (archivio.trovaAula(codice.trim()).isPresent()) {
                 errori.put(CAMPO_CODICE, MOTIVO_CODICE_DUPLICATO);
@@ -340,7 +352,7 @@ public class GestoreAule {
             throws DatiNonValidiException, PersistenzaException {
         Map<String, String> errori = new LinkedHashMap<>();
         Aula candidata = candidata(aula.getCodice(), nome, edificio, piano, capienza, dotazioni,
-                errori);
+                aula.getIndisponibilita().orElse(null), errori);
         segnala(errori);
         Set<Dotazione> rimosse = aula.dotazioniRimosseIn(candidata);
         Set<Dotazione> aggiunte = aula.dotazioniAggiunteIn(candidata);
@@ -374,7 +386,8 @@ public class GestoreAule {
      * @return La candidata, oppure `null` se il costruttore ha rifiutato i dati.
      */
     private Aula candidata(String codice, String nome, String edificio, int piano, int capienza,
-            Set<Dotazione> dotazioni, Map<String, String> errori) {
+            Set<Dotazione> dotazioni, PeriodoIndisponibilita indisponibilita,
+            Map<String, String> errori) {
         String edificioScelto = edificio;
         if (!ConfrontoTesti.vuoto(edificio)) {
             Optional<Edificio> registrato = trovaEdificio(edificio);
@@ -391,7 +404,8 @@ public class GestoreAule {
         }
         Aula candidata = null;
         try {
-            candidata = new Aula(codice, nome, edificioScelto, piano, capienza, dotazioni);
+            candidata = new Aula(codice, nome, edificioScelto, piano, capienza, dotazioni,
+                    indisponibilita);
         } catch (DatiNonValidiException e) {
             errori.putAll(e.getErrori());
         }
@@ -485,6 +499,176 @@ public class GestoreAule {
      */
     public int contaPrenotazioni(Aula aula) {
         return archivio.prenotazioniDi(aula).size();
+    }
+
+    /**
+     * @brief Restituisce le prenotazioni associate a un'aula, passate e future (FI1.24).
+     *
+     * L'interfaccia grafica le elenca quando l'eliminazione dell'aula è
+     * impedita (FI1.6), prima di proporre di cancellarle tutte (FI1.25).
+     *
+     * @pre `aula != null`
+     * @post L'archivio non è modificato.
+     *
+     * @param[in] aula Aula da esaminare.
+     * @return Lista non modificabile delle prenotazioni che riferiscono l'aula,
+     *         ordinata per data e ora di inizio; vuota se l'aula può essere eliminata.
+     * @see #contaPrenotazioni(Aula)
+     * @see GestorePrenotazioni#eliminaTutteDi(Aula)
+     * @see Archivio#prenotazioniDi(Aula)
+     */
+    public List<Prenotazione> prenotazioniDi(Aula aula) {
+        return archivio.prenotazioniDi(aula);
+    }
+
+    /**
+     * @brief Imposta o modifica il periodo di indisponibilità temporanea di un'aula (UC19, FI1.26, FI1.29).
+     *
+     * Non cancella le prenotazioni dell'aula, che restano in timeout, salva il
+     * periodo nel deposito, aggiorna l'aula in memoria e invia automaticamente
+     * un'e-mail ai docenti con prenotazioni future nell'aula (FI6.19).
+     *
+     * In fase di modifica di un'indisponibilità già attiva è consentito
+     * mantenere la data di inizio originaria anche se già trascorsa (ad esempio
+     * per prolungare la data di fine).
+     *
+     * @pre `aula != null` ed è presente nell'archivio.
+     * @post Se il metodo termina normalmente, `aula` ha il nuovo periodo di
+     *       indisponibilità salvato nel deposito e i docenti con prenotazioni
+     *       future sono stati avvisati (o si è tentato l'invio).
+     * @post Se il metodo solleva un'eccezione, `aula`, archivio e deposito non
+     *       sono cambiati e nessuna e-mail è stata inviata.
+     *
+     * @param[in,out] aula Aula da rendere non disponibile o di cui modificare il periodo.
+     * @param[in] dataInizio Primo giorno di indisponibilità (incluso).
+     * @param[in] dataFine Ultimo giorno di indisponibilità (incluso).
+     * @return L'esito dell'invio automatico delle e-mail ai docenti.
+     * @throws DatiNonValidiException se una data manca, `dataFine` precede
+     *         `dataInizio`, `dataFine` è precedente a oggi, oppure `dataInizio`
+     *         è precedente a oggi e diversa dall'inizio già attivo.
+     * @throws PersistenzaException se il salvataggio non riesce (FI5.6, FI5.8).
+     * @see PeriodoIndisponibilita
+     * @see ServizioNotifiche#notificaIndisponibilitaAula(Aula, PeriodoIndisponibilita, List)
+     */
+    public EsitoInvio impostaIndisponibilita(Aula aula, LocalDate dataInizio, LocalDate dataFine)
+            throws DatiNonValidiException, PersistenzaException {
+        Map<String, String> errori = new LinkedHashMap<>();
+        PeriodoIndisponibilita nuovoPeriodo = null;
+        try {
+            nuovoPeriodo = new PeriodoIndisponibilita(dataInizio, dataFine);
+        } catch (DatiNonValidiException e) {
+            errori.putAll(e.getErrori());
+        }
+        LocalDate oggi = LocalDate.now(orologio);
+        Optional<PeriodoIndisponibilita> esistente = aula.getIndisponibilita();
+        if (dataInizio != null && dataInizio.isBefore(oggi)
+                && (!esistente.isPresent() || !dataInizio.equals(esistente.get().getDataInizio()))) {
+            errori.put(PeriodoIndisponibilita.CAMPO_DATA_INIZIO, MOTIVO_INIZIO_TRASCORSO);
+        }
+        if (dataFine != null && dataFine.isBefore(oggi)
+                && !errori.containsKey(PeriodoIndisponibilita.CAMPO_DATA_FINE)) {
+            errori.put(PeriodoIndisponibilita.CAMPO_DATA_FINE, MOTIVO_FINE_TRASCORSA);
+        }
+        segnala(errori);
+        Aula candidata = aula.conIndisponibilita(nuovoPeriodo);
+        deposito.aggiorna(candidata);
+        aula.aggiornaDa(candidata);
+        return notifiche.notificaIndisponibilitaAula(
+                aula, nuovoPeriodo, archivio.prenotazioniDi(aula));
+    }
+
+    /**
+     * @brief Rende nuovamente disponibile un'aula prima della scadenza del periodo (UC19, FI1.28).
+     *
+     * Si comporta in modo identico al ripristino automatico alla scadenza:
+     * rimuove il periodo di indisponibilità dal deposito e dall'archivio in
+     * memoria e invia automaticamente un'e-mail ai docenti interessati (FI6.20).
+     *
+     * @pre `aula != null` ed è presente nell'archivio.
+     * @post Se il metodo termina normalmente, `aula.getIndisponibilita()` è
+     *       vuoto, la modifica è salvata nel deposito e i docenti interessati
+     *       sono stati avvisati.
+     *
+     * @param[in,out] aula Aula attualmente non disponibile.
+     * @return L'esito dell'invio automatico delle e-mail ai docenti.
+     * @throws OperazioneNonConsentitaException se l'aula è già disponibile.
+     * @throws PersistenzaException se il salvataggio non riesce (FI5.6, FI5.8).
+     * @see #verificaScadenzeIndisponibilita()
+     * @see ServizioNotifiche#notificaAulaDisponibile(Aula, PeriodoIndisponibilita, List)
+     */
+    public EsitoInvio rendiDisponibile(Aula aula)
+            throws OperazioneNonConsentitaException, PersistenzaException {
+        Optional<PeriodoIndisponibilita> corrente = aula.getIndisponibilita();
+        if (!corrente.isPresent()) {
+            throw new OperazioneNonConsentitaException(
+                    String.format(MESSAGGIO_AULA_GIA_DISPONIBILE, aula.getCodice()));
+        }
+        return ripristinaDisponibilita(aula, corrente.get());
+    }
+
+    /**
+     * @brief Verifica senza accedere al database se esistono aule con indisponibilità scaduta (FI1.27).
+     *
+     * @post L'archivio non è modificato.
+     *
+     * @return `true` se almeno un'aula ha un periodo di indisponibilità la cui
+     *         data di fine è precedente a oggi, `false` altrimenti.
+     * @see #verificaScadenzeIndisponibilita()
+     */
+    public boolean hasIndisponibilitaScadute() {
+        LocalDate oggi = LocalDate.now(orologio);
+        for (Aula aula : archivio.getAule()) {
+            Optional<PeriodoIndisponibilita> periodo = aula.getIndisponibilita();
+            if (periodo.isPresent() && periodo.get().scadutoRispettoA(oggi)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @brief Ripristina automaticamente tutte le aule il cui periodo di indisponibilità è scaduto (FI1.27, FI6.20).
+     *
+     * Per ogni aula il cui periodo è scaduto rispetto alla data odierna
+     * (`dataFine < oggi`), rimuove l'indisponibilità dal deposito e dalla
+     * memoria e invia automaticamente l'e-mail di ritorno alla disponibilità ai
+     * docenti interessati.
+     *
+     * @post Nessuna aula dell'archivio ha un periodo di indisponibilità scaduto.
+     *
+     * @return Mappa delle aule ripristinate (in ordine di codice) con il
+     *         relativo esito di invio delle e-mail; vuota se nessuna aula era scaduta.
+     * @throws PersistenzaException se il salvataggio di una riattivazione non riesce.
+     * @see #rendiDisponibile(Aula)
+     * @see #hasIndisponibilitaScadute()
+     */
+    public Map<Aula, EsitoInvio> verificaScadenzeIndisponibilita() throws PersistenzaException {
+        LocalDate oggi = LocalDate.now(orologio);
+        Map<Aula, EsitoInvio> ripristinate = new LinkedHashMap<>();
+        for (Aula aula : archivio.getAule()) {
+            Optional<PeriodoIndisponibilita> periodo = aula.getIndisponibilita();
+            if (periodo.isPresent() && periodo.get().scadutoRispettoA(oggi)) {
+                ripristinate.put(aula, ripristinaDisponibilita(aula, periodo.get()));
+            }
+        }
+        return Collections.unmodifiableMap(ripristinate);
+    }
+
+    /**
+     * @brief Parte comune a rendiDisponibile() e verificaScadenzeIndisponibilita().
+     *
+     * @param[in,out] aula Aula da ripristinare.
+     * @param[in] periodoTerminato Periodo di indisponibilità appena terminato.
+     * @return Esito dell'invio automatico delle e-mail ai docenti.
+     * @throws PersistenzaException se il salvataggio non riesce.
+     */
+    private EsitoInvio ripristinaDisponibilita(Aula aula, PeriodoIndisponibilita periodoTerminato)
+            throws PersistenzaException {
+        Aula candidata = aula.conIndisponibilita(null);
+        deposito.aggiorna(candidata);
+        aula.aggiornaDa(candidata);
+        return notifiche.notificaAulaDisponibile(
+                aula, periodoTerminato, archivio.prenotazioniDi(aula));
     }
 
     /**

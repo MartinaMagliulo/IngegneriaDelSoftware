@@ -2,18 +2,20 @@
  * @file Aula.java
  * @brief Definisce la classe Aula.
  * @author Massimiliano Spadoni
- * @date 13 dicembre 2026
- * @version 1.2
+ * @date 14 dicembre 2026
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.dominio;
 
 import it.unisa.diem.isitfree.util.ConfrontoTesti;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -72,12 +74,14 @@ public class Aula {
     private int piano;
     private int capienza;
     private Set<Dotazione> dotazioni;
+    private PeriodoIndisponibilita indisponibilita;
 
     /**
-     * @brief Crea un'aula dopo aver controllato i dati.
+     * @brief Crea un'aula disponibile dopo aver controllato i dati.
      *
      * @pre `dotazioni != null` (l'insieme può essere vuoto).
-     * @post L'aula rispetta le invarianti della classe.
+     * @post L'aula rispetta le invarianti della classe e non ha un periodo di
+     *       indisponibilità attivo.
      * @post Modifiche successive all'insieme `dotazioni` passato come
      *       parametro non hanno effetto sull'aula.
      *
@@ -90,11 +94,39 @@ public class Aula {
      * @throws DatiNonValidiException se `codice`, `nome` o `edificio` sono
      *         vuoti (FI1.3) oppure `capienza` non è maggiore di zero (FI1.13).
      *         L'eccezione riporta tutti i campi errati.
+     * @see #Aula(String, String, String, int, int, Set, PeriodoIndisponibilita)
      * @see #aggiornaDa(Aula)
      * @see DatiNonValidiException
      */
     public Aula(String codice, String nome, String edificio, int piano, int capienza,
             Set<Dotazione> dotazioni) throws DatiNonValidiException {
+        this(codice, nome, edificio, piano, capienza, dotazioni, null);
+    }
+
+    /**
+     * @brief Crea un'aula con un eventuale periodo di indisponibilità temporanea (FI1.26).
+     *
+     * @pre `dotazioni != null` (l'insieme può essere vuoto).
+     * @post L'aula rispetta le invarianti della classe.
+     * @post Modifiche successive all'insieme `dotazioni` passato come
+     *       parametro non hanno effetto sull'aula.
+     *
+     * @param[in] codice Codice identificativo univoco (es. `"A1"`).
+     * @param[in] nome Nome dell'aula (es. `"Aula Magna"`).
+     * @param[in] edificio Edificio in cui si trova l'aula.
+     * @param[in] piano Piano dell'edificio; può essere zero o negativo.
+     * @param[in] capienza Numero di posti.
+     * @param[in] dotazioni Strumentazione presente nell'aula.
+     * @param[in] indisponibilita Periodo di indisponibilità temporanea, oppure
+     *                            `null` se l'aula è disponibile.
+     * @throws DatiNonValidiException se `codice`, `nome` o `edificio` sono
+     *         vuoti (FI1.3) oppure `capienza` non è maggiore di zero (FI1.13).
+     *         L'eccezione riporta tutti i campi errati.
+     * @see PeriodoIndisponibilita
+     */
+    public Aula(String codice, String nome, String edificio, int piano, int capienza,
+            Set<Dotazione> dotazioni, PeriodoIndisponibilita indisponibilita)
+            throws DatiNonValidiException {
         Map<String, String> errori = new LinkedHashMap<>();
         if (ConfrontoTesti.vuoto(codice)) {
             errori.put(CAMPO_CODICE, MOTIVO_OBBLIGATORIO);
@@ -117,6 +149,7 @@ public class Aula {
         this.piano = piano;
         this.capienza = capienza;
         this.dotazioni = copiaNonModificabile(dotazioni);
+        this.indisponibilita = indisponibilita;
     }
 
     /**
@@ -199,6 +232,50 @@ public class Aula {
      */
     public Set<Dotazione> getDotazioni() {
         return dotazioni;
+    }
+
+    /**
+     * @brief Restituisce l'eventuale periodo di indisponibilità temporanea dell'aula (FI1.26).
+     * @return Il periodo di indisponibilità, oppure `Optional.empty()` se l'aula è disponibile.
+     * @see PeriodoIndisponibilita
+     * @see #isIndisponibileIn(LocalDate)
+     */
+    public Optional<PeriodoIndisponibilita> getIndisponibilita() {
+        return Optional.ofNullable(indisponibilita);
+    }
+
+    /**
+     * @brief Verifica se l'aula è non disponibile nella data indicata (FI1.26).
+     *
+     * @pre `data != null`
+     *
+     * @param[in] data Data da controllare.
+     * @return `true` se l'aula ha un periodo di indisponibilità che comprende
+     *         `data`, `false` altrimenti.
+     * @see PeriodoIndisponibilita#contiene(LocalDate)
+     */
+    public boolean isIndisponibileIn(LocalDate data) {
+        return indisponibilita != null && indisponibilita.contiene(data);
+    }
+
+    /**
+     * @brief Costruisce una copia dell'aula con il periodo di indisponibilità indicato.
+     *
+     * Serve per preparare la candidata da salvare nel deposito prima di
+     * applicarla con aggiornaDa().
+     *
+     * @post Questa aula non è modificata.
+     *
+     * @param[in] nuovoPeriodo Nuovo periodo di indisponibilità, oppure `null`
+     *                         per rendere l'aula nuovamente disponibile.
+     * @return Una nuova istanza Aula con gli stessi dati e il periodo indicato.
+     */
+    public Aula conIndisponibilita(PeriodoIndisponibilita nuovoPeriodo) {
+        try {
+            return new Aula(codice, nome, edificio, piano, capienza, dotazioni, nuovoPeriodo);
+        } catch (DatiNonValidiException impossibile) {
+            throw new IllegalStateException(impossibile);
+        }
     }
 
     /**
@@ -308,6 +385,7 @@ public class Aula {
         this.piano = aggiornata.piano;
         this.capienza = aggiornata.capienza;
         this.dotazioni = aggiornata.dotazioni;
+        this.indisponibilita = aggiornata.indisponibilita;
     }
 
     /**

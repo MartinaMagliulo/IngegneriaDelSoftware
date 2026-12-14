@@ -13,6 +13,7 @@ import it.unisa.diem.isitfree.dominio.CriteriDocenti;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.dominio.Intervallo;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
@@ -833,6 +834,17 @@ public class PrenotazioniController {
                 icona.setMouseTransparent(false);
                 Tooltip.install(icona, new Tooltip(SERIE_FINO_AL + Formati.data(p.getSerie().get().getDataTermine())));
                 valore.getChildren().add(icona);
+            }
+            if (p.getAula().isIndisponibileIn(p.getIntervallo().getData())) {
+                PeriodoIndisponibilita periodo = p.getAula().getIndisponibilita().get();
+                Label badgeTimeout = new Label("In timeout");
+                badgeTimeout.getStyleClass().add("badge-indisponibile");
+                badgeTimeout.setMinWidth(Region.USE_PREF_SIZE);
+                Tooltip.install(badgeTimeout, new Tooltip(String.format(
+                        "Aula non disponibile tra %s e %s: prenotazione non cancellata (in timeout).",
+                        Formati.data(periodo.getDataInizio()),
+                        Formati.data(periodo.getDataFine()))));
+                valore.getChildren().add(badgeTimeout);
             }
             return valore;
         }, "cella-senza-bordo");

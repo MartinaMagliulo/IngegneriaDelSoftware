@@ -99,7 +99,8 @@ public final class ConfrontoArchivi {
             Collections.sort(dotazioni);
             righe.add(a.getCodice() + SEPARATORE + a.getNome() + SEPARATORE + a.getEdificio()
                     + SEPARATORE + a.getPiano() + SEPARATORE + a.getCapienza()
-                    + SEPARATORE + dotazioni);
+                    + SEPARATORE + dotazioni
+                    + SEPARATORE + a.getIndisponibilita().map(Object::toString).orElse("disponibile"));
         }
         return righe;
     }

@@ -14,6 +14,7 @@ import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.dominio.Intervallo;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.Settimana;
@@ -1337,5 +1338,93 @@ public class GestorePrenotazioniTest {
         assertEquals(Collections.singletonList(esistente), archivio.prenotazioniDi(rossi));
         assertTrue(deposito.contiene(esistente));
         assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    // -------------------------------------- eliminaTutteDi(Aula) e indisponibilità
+
+    /**
+     * @brief UTC34.56 Test GestorePrenotazioni – Cancellazione di tutte le prenotazioni di un'aula con causa «Aula Cancellata» (UC3; FI1.25, FI6.18).
+     */
+    @Test
+    public void testEliminaTutteDiAula() throws PersistenzaException {
+        Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi, TipoAttivita.ESAME,
+                "Fisica I", DatiDiProva.futuro(6, "14:00", "16:00"), null);
+        Prenotazione inLab = DatiDiProva.prenotazione(laboratorio, verdi, TipoAttivita.LEZIONE,
+                "Basi di dati", DatiDiProva.futuro(7, "09:00", "11:00"), null);
+        aggiungi(Arrays.asList(futuraBianchi, inLab));
+
+        EsitoInvio esito = gestore.eliminaTutteDi(magna);
+        assertTrue(archivio.prenotazioniDi(magna).isEmpty());
+        assertEquals(Arrays.asList(passata, inLab), archivio.getPrenotazioni());
+        assertFalse(deposito.contiene(esistente));
+        assertFalse(deposito.contiene(futuraBianchi));
+        assertTrue(deposito.contiene(inLab));
+        assertEquals(1, deposito.getEliminazioni());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
+        assertEquals(2, posta.getInviati().size());
+        assertTrue(posta.getInviati().get(0).getCorpo().contains("Aula Cancellata"));
+        assertTrue(posta.getInviati().get(1).getCorpo().contains("Aula Cancellata"));
+        assertTrue(posta.getInviati().get(0).getOggetto().contains("Aula Cancellata"));
+    }
+
+    /**
+     * @brief UTC34.57 Test GestorePrenotazioni – Aula con sole prenotazioni passate o senza prenotazioni.
+     */
+    @Test
+    public void testEliminaTutteDiAulaSenzaFuture() throws PersistenzaException {
+        assertTrue(gestore.eliminaTutteDi(laboratorio).getRaggiunti().isEmpty());
+        assertFalse(deposito.contiene(passata));
+        assertTrue(gestore.eliminaTutteDi(laboratorio).getRaggiunti().isEmpty());
+        assertEquals(1, deposito.getEliminazioni());
+        assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    /**
+     * @brief UTC34.58 Test GestorePrenotazioni – Inserimento singolo rifiutato se l'aula è indisponibile nella data (FI1.26).
+     */
+    @Test
+    public void testInserisciInAulaIndisponibile() throws DatiNonValidiException {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                DatiDiProva.OGGI.plusDays(4), DatiDiProva.OGGI.plusDays(8));
+        laboratorio.aggiornaDa(laboratorio.conIndisponibilita(periodo));
+
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> gestore.inserisci(laboratorio, verdi, TipoAttivita.LEZIONE, "Fisica",
+                        DatiDiProva.futuro(6, "09:00", "11:00")));
+        assertTrue(e.getErrori().containsKey("aula"));
+        assertEquals(0, deposito.getInserimenti());
+        assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    /**
+     * @brief UTC34.59 Test GestorePrenotazioni – Serie ricorrente rifiutata se un'occorrenza ricade in un periodo di indisponibilità (FI1.26).
+     */
+    @Test
+    public void testInserisciSerieInAulaIndisponibile() throws DatiNonValidiException {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                DatiDiProva.OGGI.plusDays(12), DatiDiProva.OGGI.plusDays(15));
+        laboratorio.aggiornaDa(laboratorio.conIndisponibilita(periodo));
+
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> gestore.inserisciSerie(laboratorio, verdi, TipoAttivita.LEZIONE, "Fisica",
+                        DatiDiProva.futuro(6, "09:00", "11:00"), DatiDiProva.OGGI.plusDays(20)));
+        assertTrue(e.getErrori().containsKey("aula"));
+        assertEquals(0, deposito.getInserimenti());
+    }
+
+    /**
+     * @brief UTC34.60 Test GestorePrenotazioni – Modifica rifiutata se spostata su un'aula indisponibile nella data (FI1.26).
+     */
+    @Test
+    public void testModificaVersoAulaIndisponibile() throws DatiNonValidiException {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                DatiDiProva.OGGI.plusDays(5), DatiDiProva.OGGI.plusDays(7));
+        laboratorio.aggiornaDa(laboratorio.conIndisponibilita(periodo));
+
+        DatiNonValidiException e = assertThrows(DatiNonValidiException.class,
+                () -> gestore.modifica(esistente, laboratorio, rossi, TipoAttivita.LEZIONE,
+                        DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00")));
+        assertTrue(e.getErrori().containsKey("aula"));
+        assertEquals(0, deposito.getAggiornamenti());
     }
 }

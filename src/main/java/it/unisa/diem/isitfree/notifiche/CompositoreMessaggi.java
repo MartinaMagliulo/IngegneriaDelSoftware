@@ -2,8 +2,8 @@
  * @file CompositoreMessaggi.java
  * @brief Definisce la classe CompositoreMessaggi.
  * @author Daniele Iannone
- * @date 13 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.notifiche;
 
@@ -11,6 +11,7 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Intervallo;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.util.Formati;
 import java.util.ArrayList;
@@ -85,6 +86,14 @@ public class CompositoreMessaggi {
     /** @brief Oggetto della cancellazione di più date: codici delle aule. */
     private static final String OGGETTO_CANCELLAZIONE_PIU_DATE = "Prenotazioni cancellate – %s";
 
+    /** @brief Oggetto della cancellazione di una prenotazione per aula cancellata: codice e data. */
+    private static final String OGGETTO_CANCELLAZIONE_AULA =
+            "Prenotazione cancellata (Aula Cancellata) – %s – %s";
+
+    /** @brief Oggetto della cancellazione di più date per aula cancellata: codice dell'aula. */
+    private static final String OGGETTO_CANCELLAZIONE_AULA_PIU_DATE =
+            "Prenotazioni cancellate (Aula Cancellata) – %s";
+
     /** @brief Oggetto dell'avviso di perdita di strumentazione: codice dell'aula. */
     private static final String OGGETTO_PERDITA_STRUMENTAZIONE =
             "Avviso: strumentazione rimossa dall'aula %s";
@@ -92,6 +101,14 @@ public class CompositoreMessaggi {
     /** @brief Oggetto dell'avviso di nuova strumentazione: codice dell'aula. */
     private static final String OGGETTO_NUOVA_STRUMENTAZIONE =
             "Avviso: nuova strumentazione nell'aula %s";
+
+    /** @brief Oggetto dell'avviso di indisponibilità temporanea di un'aula: codice, inizio e fine. */
+    private static final String OGGETTO_INDISPONIBILITA_AULA =
+            "Avviso: aula %s non disponibile (%s – %s)";
+
+    /** @brief Oggetto dell'avviso di ritorno alla disponibilità di un'aula: codice dell'aula. */
+    private static final String OGGETTO_AULA_DISPONIBILE =
+            "Avviso: aula %s nuovamente disponibile";
 
     // ---------------------------------------------------------- introduzioni
 
@@ -123,6 +140,10 @@ public class CompositoreMessaggi {
     private static final String INTRO_CANCELLAZIONE_PIU_DATE =
             "la informiamo che le seguenti prenotazioni a Suo nome sono state cancellate.";
 
+    /** @brief Causa della cancellazione quando l'aula viene eliminata (UC3, FI6.18). */
+    private static final String CAUSA_AULA_CANCELLATA =
+            "Causa della cancellazione: Aula Cancellata.";
+
     /** @brief Introduzione dell'avviso di perdita di strumentazione: descrizione dell'aula. */
     private static final String INTRO_PERDITA_STRUMENTAZIONE =
             "la informiamo che dall'aula %s è stata rimossa la seguente strumentazione:";
@@ -144,6 +165,31 @@ public class CompositoreMessaggi {
     private static final String INVITO_PERDITA_STRUMENTAZIONE = "Se la strumentazione "
             + "rimossa è necessaria per le Sue attività, La invitiamo a contattare la "
             + "segreteria per concordare una soluzione.";
+
+    /** @brief Introduzione dell'avviso di indisponibilità temporanea: aula, data inizio e data fine (FI6.19). */
+    private static final String INTRO_INDISPONIBILITA_AULA =
+            "la informiamo che l'aula %s è temporaneamente non disponibile." + A_CAPO
+            + "Aula non disponibile tra %s e %s.";
+
+    /** @brief Nota sullo stato di timeout delle prenotazioni durante l'indisponibilità (FI6.19). */
+    private static final String NOTA_TIMEOUT_PRENOTAZIONI = "Le Sue prenotazioni associate a "
+            + "quest'aula non sono state cancellate, ma sono messe temporaneamente in timeout "
+            + "(sospese) per il periodo indicato. Riceverà un'ulteriore comunicazione non appena "
+            + "l'aula tornerà nuovamente disponibile.";
+
+    /** @brief Introduzione dell'avviso di ritorno alla disponibilità: aula, inizio e fine del periodo terminato (FI6.20). */
+    private static final String INTRO_AULA_DISPONIBILE =
+            "la informiamo che l'aula %s è tornata nuovamente disponibile "
+            + "(il periodo di indisponibilità tra %s e %s è terminato).";
+
+    /** @brief Nota sul termine del timeout delle prenotazioni (FI6.20). */
+    private static final String NOTA_AULA_DISPONIBILE = "Le prenotazioni precedentemente in "
+            + "timeout sono nuovamente attive e l'aula è di nuovo utilizzabile per le attività "
+            + "prenotate.";
+
+    /** @brief Titolo dell'elenco delle prenotazioni nell'avviso di ritorno alla disponibilità. */
+    private static final String TITOLO_PRENOTAZIONI_AULA =
+            "Le Sue prenotazioni associate a quest'aula sono:";
 
     // ------------------------------------------------- dati della prenotazione
 
@@ -292,6 +338,93 @@ public class CompositoreMessaggi {
                 String.format(OGGETTO_CANCELLAZIONE_PIU_DATE, codiciAule(prenotazioni)),
                 corpo(docente, INTRO_CANCELLAZIONE_PIU_DATE,
                         elenco(prenotazioni, this::rigaConAula)));
+    }
+
+    /**
+     * @brief Scrive l'e-mail di cancellazione dovuta all'eliminazione dell'aula (UC3, FI6.18).
+     *
+     * Specifica esplicitamente la causa della cancellazione come «Aula Cancellata».
+     *
+     * @pre `docente != null`; `prenotazioni != null` e la lista non è vuota.
+     * @pre Tutte le prenotazioni hanno `docente` come responsabile.
+     *
+     * @param[in] docente Docente da informare della cancellazione.
+     * @param[in] prenotazioni Prenotazioni cancellate del docente, in ordine cronologico.
+     * @return Messaggio indirizzato a `docente` con causa «Aula Cancellata».
+     * @see ServizioNotifiche#notificaCancellazioneAula(List)
+     */
+    public Messaggio cancellazioneAula(Docente docente, List<Prenotazione> prenotazioni) {
+        if (prenotazioni.size() == 1) {
+            Prenotazione cancellata = prenotazioni.get(0);
+            return new Messaggio(docente.getEmail(),
+                    oggetto(OGGETTO_CANCELLAZIONE_AULA, cancellata),
+                    corpo(docente, INTRO_CANCELLAZIONE + A_CAPO + CAUSA_AULA_CANCELLATA,
+                            dettagli(cancellata)));
+        }
+        return new Messaggio(docente.getEmail(),
+                String.format(OGGETTO_CANCELLAZIONE_AULA_PIU_DATE, codiciAule(prenotazioni)),
+                corpo(docente, INTRO_CANCELLAZIONE_PIU_DATE + A_CAPO + CAUSA_AULA_CANCELLATA,
+                        elenco(prenotazioni, this::rigaConAula)));
+    }
+
+    /**
+     * @brief Scrive l'e-mail che informa un docente dell'indisponibilità temporanea di un'aula (FI6.19).
+     *
+     * Riporta la dicitura «Aula non disponibile tra (data di inizio) e (data di fine)»,
+     * specifica che le prenotazioni non sono cancellate ma messe temporaneamente
+     * in timeout, ed elenca le prenotazioni future del docente in quell'aula.
+     * Usata sia all'impostazione sia alla modifica del periodo di indisponibilità.
+     *
+     * @pre `aula != null && periodo != null && docente != null && prenotazioni != null`
+     * @pre `prenotazioni` non è vuota.
+     *
+     * @param[in] aula Aula resa temporaneamente non disponibile.
+     * @param[in] periodo Periodo di indisponibilità impostato o aggiornato.
+     * @param[in] docente Docente da informare.
+     * @param[in] prenotazioni Prenotazioni future del docente nell'aula, in ordine cronologico.
+     * @return Il messaggio indirizzato a `docente`.
+     * @see ServizioNotifiche#notificaIndisponibilitaAula(Aula, PeriodoIndisponibilita, List)
+     */
+    public Messaggio indisponibilitaAula(Aula aula, PeriodoIndisponibilita periodo,
+            Docente docente, List<Prenotazione> prenotazioni) {
+        String inizio = Formati.data(periodo.getDataInizio());
+        String fine = Formati.data(periodo.getDataFine());
+        String introduzione = String.format(INTRO_INDISPONIBILITA_AULA,
+                descrizione(aula), inizio, fine);
+        String future = TITOLO_PRENOTAZIONI_FUTURE + A_CAPO
+                + elenco(prenotazioni, this::riga);
+        return new Messaggio(docente.getEmail(),
+                String.format(OGGETTO_INDISPONIBILITA_AULA, aula.getCodice(), inizio, fine),
+                corpo(docente, introduzione, NOTA_TIMEOUT_PRENOTAZIONI, future));
+    }
+
+    /**
+     * @brief Scrive l'e-mail che informa un docente che un'aula è tornata disponibile (FI6.20).
+     *
+     * Usata sia alla scadenza automatica del periodo di indisponibilità sia
+     * quando l'Operatore ripristina anticipatamente l'aula.
+     *
+     * @pre `aula != null && periodoTerminato != null && docente != null && prenotazioni != null`
+     * @pre `prenotazioni` non è vuota.
+     *
+     * @param[in] aula Aula tornata disponibile.
+     * @param[in] periodoTerminato Periodo di indisponibilità appena concluso.
+     * @param[in] docente Docente da informare.
+     * @param[in] prenotazioni Prenotazioni del docente coinvolte nell'aula, in ordine cronologico.
+     * @return Il messaggio indirizzato a `docente`.
+     * @see ServizioNotifiche#notificaAulaDisponibile(Aula, PeriodoIndisponibilita, List)
+     */
+    public Messaggio aulaDisponibile(Aula aula, PeriodoIndisponibilita periodoTerminato,
+            Docente docente, List<Prenotazione> prenotazioni) {
+        String inizio = Formati.data(periodoTerminato.getDataInizio());
+        String fine = Formati.data(periodoTerminato.getDataFine());
+        String introduzione = String.format(INTRO_AULA_DISPONIBILE,
+                descrizione(aula), inizio, fine);
+        String elencoPrenotazioni = TITOLO_PRENOTAZIONI_AULA + A_CAPO
+                + elenco(prenotazioni, this::riga);
+        return new Messaggio(docente.getEmail(),
+                String.format(OGGETTO_AULA_DISPONIBILE, aula.getCodice()),
+                corpo(docente, introduzione, NOTA_AULA_DISPONIBILE, elencoPrenotazioni));
     }
 
     /**

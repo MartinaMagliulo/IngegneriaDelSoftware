@@ -11,9 +11,11 @@ import it.unisa.diem.isitfree.dominio.Archivio;
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.CriteriAule;
 import it.unisa.diem.isitfree.dominio.CriteriDocenti;
+import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Settimana;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
@@ -35,10 +37,15 @@ import it.unisa.diem.isitfree.supporto.DepositoAuleInMemoria;
 import it.unisa.diem.isitfree.supporto.DepositoDocentiInMemoria;
 import it.unisa.diem.isitfree.supporto.DepositoPrenotazioniInMemoria;
 import it.unisa.diem.isitfree.supporto.PostaFinta;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -632,6 +639,75 @@ public class IntegrazioneGestoriTest {
         assertEquals("Avviso: nuova strumentazione nell'aula E1-105", oggettoUltimaEmail());
         assertTrue(depositoAule.trova("E1-105").get().getDotazioni()
                 .contains(Dotazione.LAVAGNA_INTERATTIVA));
+        assertDepositiAllineati();
+    }
+
+    /**
+     * @brief ITC1.11 Test integrazione dei gestori – Cancellazione aula in due passaggi con causa «Aula Cancellata» (UC3; FI1.24, FI1.25, FI6.18).
+     */
+    @Test
+    public void testCancellazioneAulaInDuePassaggi() throws Exception {
+        gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
+                DatiDiProva.futuro(5, "09:00", "11:00"));
+        gestorePrenotazioni.inserisci(laboratorio, bianchi, TipoAttivita.ESAME, "Fisica I",
+                DatiDiProva.futuro(6, "14:00", "16:00"));
+        int inviatePrima = posta.getInviati().size();
+
+        assertEquals(2, gestoreAule.prenotazioniDi(laboratorio).size());
+        assertThrows(OperazioneNonConsentitaException.class, () -> gestoreAule.elimina(laboratorio));
+
+        EsitoInvio esito = gestorePrenotazioni.eliminaTutteDi(laboratorio);
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
+        assertEquals(inviatePrima + 2, posta.getInviati().size());
+        assertTrue(posta.getInviati().get(inviatePrima).getCorpo().contains("Aula Cancellata"));
+        assertTrue(posta.getInviati().get(inviatePrima + 1).getCorpo().contains("Aula Cancellata"));
+
+        gestoreAule.elimina(laboratorio);
+        assertFalse(archivio.trovaAula("E1-105").isPresent());
+        assertFalse(depositoAule.trova("E1-105").isPresent());
+        assertDepositiAllineati();
+    }
+
+    /**
+     * @brief ITC1.12 Test integrazione dei gestori – Ciclo completo dell'indisponibilità temporanea: impostazione, blocco nuove prenotazioni, prolungamento e scadenza automatica (UC19; FI1.26-FI1.29, FI6.19, FI6.20).
+     */
+    @Test
+    public void testCicloIndisponibilitaTemporanea() throws Exception {
+        gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
+                DatiDiProva.futuro(5, "09:00", "11:00"));
+        int inviatePrima = posta.getInviati().size();
+
+        LocalDate inizio = DatiDiProva.OGGI.plusDays(4);
+        LocalDate fine = DatiDiProva.OGGI.plusDays(7);
+        EsitoInvio esitoImposta = gestoreAule.impostaIndisponibilita(magna, inizio, fine);
+        assertEquals(Collections.singletonList(ROSSI), esitoImposta.getRaggiunti());
+        assertEquals(1, archivio.prenotazioniDi(magna).size());
+        assertTrue(posta.getInviati().get(inviatePrima).getCorpo()
+                .contains("Aula non disponibile tra 13/12/2026 e 16/12/2026"));
+
+        assertFalse(gestorePrenotazioni.cercaAuleLibere(
+                DatiDiProva.futuro(6, "09:00", "11:00"), new CriteriAule()).contains(magna));
+        assertThrows(DatiNonValidiException.class, () -> gestorePrenotazioni.inserisci(
+                magna, bianchi, TipoAttivita.ESAME, "Fisica", DatiDiProva.futuro(6, "09:00", "11:00")));
+
+        LocalDate fineProlungata = DatiDiProva.OGGI.plusDays(9);
+        EsitoInvio esitoProlunga = gestoreAule.impostaIndisponibilita(magna, inizio, fineProlungata);
+        assertEquals(Collections.singletonList(ROSSI), esitoProlunga.getRaggiunti());
+        assertEquals(new PeriodoIndisponibilita(inizio, fineProlungata), magna.getIndisponibilita().get());
+        assertTrue(posta.getInviati().get(inviatePrima + 1).getCorpo()
+                .contains("Aula non disponibile tra 13/12/2026 e 18/12/2026"));
+        assertDepositiAllineati();
+
+        Clock dopoScadenza = Clock.fixed(Instant.parse("2026-12-19T08:00:00Z"), ZoneOffset.UTC);
+        ServizioNotifiche notificheDopo = new ServizioNotifiche(posta, new CompositoreMessaggi(), dopoScadenza);
+        GestoreAule gestoreDopo = new GestoreAule(archivio, gestoreAule.getEdifici(), depositoAule,
+                notificheDopo, dopoScadenza);
+        Map<Aula, EsitoInvio> ripristinate = gestoreDopo.verificaScadenzeIndisponibilita();
+        assertEquals(1, ripristinate.size());
+        assertFalse(magna.getIndisponibilita().isPresent());
+        assertEquals(Collections.singletonList(ROSSI), ripristinate.get(magna).getRaggiunti());
+        assertTrue(posta.getInviati().get(inviatePrima + 2).getCorpo()
+                .contains("tornata nuovamente disponibile"));
         assertDepositiAllineati();
     }
 }

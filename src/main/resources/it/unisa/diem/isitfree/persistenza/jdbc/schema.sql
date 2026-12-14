@@ -21,6 +21,8 @@
 --
 -- Versione 1.1 (13 dicembre 2026): tabella edificio con l'elenco fisso degli
 -- edifici e il numero dei loro piani (ED1.3).
+-- Versione 1.2 (14 dicembre 2026): colonne indisponibile_dal e indisponibile_al
+-- su aula per l'indisponibilità temporanea (FI1.26, ED1.1).
 -- =============================================================================
 
 -- Edifici (ED1.3). L'elenco è fisso: l'applicazione lo legge e non lo
@@ -45,15 +47,28 @@ INSERT INTO edificio (codice, numero_piani, piano_minimo) VALUES
 ON CONFLICT (codice) DO NOTHING;
 
 -- Aule (ED1.1). Il codice è salvato come scritto dall'Operatore.
+-- Le colonne opzionali indisponibile_dal e indisponibile_al memorizzano
+-- l'eventuale periodo di indisponibilità temporanea (estremi inclusi, FI1.26).
 CREATE TABLE IF NOT EXISTS aula (
-    codice    VARCHAR NOT NULL,
-    nome      VARCHAR NOT NULL,
-    edificio  VARCHAR NOT NULL,
-    piano     INTEGER NOT NULL,
-    capienza  INTEGER NOT NULL,
+    codice             VARCHAR NOT NULL,
+    nome               VARCHAR NOT NULL,
+    edificio           VARCHAR NOT NULL,
+    piano              INTEGER NOT NULL,
+    capienza           INTEGER NOT NULL,
+    indisponibile_dal  DATE,
+    indisponibile_al   DATE,
     CONSTRAINT aula_pk PRIMARY KEY (codice),
-    CONSTRAINT aula_capienza_positiva CHECK (capienza > 0)
+    CONSTRAINT aula_capienza_positiva CHECK (capienza > 0),
+    CONSTRAINT aula_indisponibilita_valida CHECK (
+        (indisponibile_dal IS NULL AND indisponibile_al IS NULL)
+        OR (indisponibile_dal IS NOT NULL AND indisponibile_al IS NOT NULL
+            AND indisponibile_al >= indisponibile_dal)
+    )
 );
+
+-- Migrazione idempotente per database creati prima della versione 1.2.
+ALTER TABLE aula ADD COLUMN IF NOT EXISTS indisponibile_dal DATE;
+ALTER TABLE aula ADD COLUMN IF NOT EXISTS indisponibile_al DATE;
 
 -- Due codici che differiscono solo per maiuscole e minuscole sono lo stesso
 -- codice (FI1.2).

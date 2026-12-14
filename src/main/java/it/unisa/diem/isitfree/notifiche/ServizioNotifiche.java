@@ -2,12 +2,14 @@
  * @file ServizioNotifiche.java
  * @brief Definisce la classe ServizioNotifiche.
  * @author Daniele Iannone
- * @date 13 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
  **/
 package it.unisa.diem.isitfree.notifiche;
 
+import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.Docente;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -153,6 +155,91 @@ public class ServizioNotifiche {
     }
 
     /**
+     * @brief Invia le e-mail dovute dopo la cancellazione delle prenotazioni di un'aula da eliminare (UC3, FI6.18).
+     *
+     * Esclude le prenotazioni già iniziate o passate (FI6.7) e invia una sola
+     * e-mail per docente con causa «Aula Cancellata».
+     *
+     * @pre `prenotazioni != null`; la cancellazione è già salvata.
+     * @post Le prenotazioni non sono modificate.
+     *
+     * @param[in] prenotazioni Prenotazioni cancellate dell'aula.
+     * @return L'esito, con un indirizzo per ogni docente coinvolto; esito
+     *         vuoto se tutte le prenotazioni erano già iniziate o passate.
+     * @see CompositoreMessaggi#cancellazioneAula(Docente, List)
+     */
+    public EsitoInvio notificaCancellazioneAula(List<Prenotazione> prenotazioni) {
+        Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
+            messaggi.add(compositore.cancellazioneAula(voce.getKey(), voce.getValue()));
+        }
+        return invia(messaggi);
+    }
+
+    /**
+     * @brief Invia automaticamente l'avviso di indisponibilità temporanea ai docenti con prenotazioni future nell'aula (FI6.19).
+     *
+     * Usato sia all'impostazione iniziale del periodo sia quando il periodo
+     * viene modificato (es. prolungato). Ogni docente con almeno una
+     * prenotazione non ancora iniziata nell'aula riceve una sola e-mail.
+     *
+     * @pre `aula != null && periodo != null && prenotazioni != null`; la modifica è già salvata.
+     *
+     * @param[in] aula Aula resa non disponibile.
+     * @param[in] periodo Periodo di indisponibilità impostato o aggiornato.
+     * @param[in] prenotazioni Prenotazioni associate all'aula.
+     * @return Esito degli invii; vuoto se non ci sono prenotazioni future.
+     * @see CompositoreMessaggi#indisponibilitaAula(Aula, PeriodoIndisponibilita, Docente, List)
+     */
+    public EsitoInvio notificaIndisponibilitaAula(Aula aula, PeriodoIndisponibilita periodo,
+            List<Prenotazione> prenotazioni) {
+        Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
+            messaggi.add(compositore.indisponibilitaAula(
+                    aula, periodo, voce.getKey(), voce.getValue()));
+        }
+        return invia(messaggi);
+    }
+
+    /**
+     * @brief Invia automaticamente l'avviso di ritorno alla disponibilità dell'aula (FI6.20).
+     *
+     * Usato sia allo scadere automatico del periodo sia in caso di ripristino
+     * anticipato manuale. Coinvolge i docenti che hanno prenotazioni non ancora
+     * iniziate nell'aula oppure prenotazioni che ricadevano nel periodo appena
+     * concluso, inviando una sola e-mail per docente.
+     *
+     * @pre `aula != null && periodoTerminato != null && prenotazioni != null`;
+     *      il ripristino della disponibilità è già salvato.
+     *
+     * @param[in] aula Aula tornata disponibile.
+     * @param[in] periodoTerminato Periodo di indisponibilità concluso.
+     * @param[in] prenotazioni Prenotazioni associate all'aula.
+     * @return Esito degli invii; vuoto se nessun docente è coinvolto.
+     * @see CompositoreMessaggi#aulaDisponibile(Aula, PeriodoIndisponibilita, Docente, List)
+     */
+    public EsitoInvio notificaAulaDisponibile(Aula aula, PeriodoIndisponibilita periodoTerminato,
+            List<Prenotazione> prenotazioni) {
+        LocalDateTime adesso = LocalDateTime.now(orologio);
+        List<Prenotazione> coinvolte = new ArrayList<>();
+        for (Prenotazione p : prenotazioni) {
+            if (!p.iniziataPrimaDi(adesso)
+                    || periodoTerminato.contiene(p.getIntervallo().getData())) {
+                coinvolte.add(p);
+            }
+        }
+        Map<Docente, List<Prenotazione>> perDocente = raggruppaPerDocente(coinvolte);
+        List<Messaggio> messaggi = new ArrayList<>();
+        for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
+            messaggi.add(compositore.aulaDisponibile(
+                    aula, periodoTerminato, voce.getKey(), voce.getValue()));
+        }
+        return invia(messaggi);
+    }
+
+    /**
      * @brief Raggruppa per docente le prenotazioni non ancora iniziate.
      *
      * È usato dagli invii che scrivono una sola e-mail per docente con le
@@ -171,9 +258,21 @@ public class ServizioNotifiche {
                 future.add(p);
             }
         }
-        future.sort(Comparator.<Prenotazione>naturalOrder());
+        return raggruppaPerDocente(future);
+    }
+
+    /**
+     * @brief Ordina le prenotazioni cronologicamente e le raggruppa per docente ordinato.
+     *
+     * @param[in] selezionate Prenotazioni già filtrate.
+     * @return Mappa ordinata per cognome e nome del docente, con le sue prenotazioni ordinate.
+     */
+    private static Map<Docente, List<Prenotazione>> raggruppaPerDocente(
+            List<Prenotazione> selezionate) {
+        List<Prenotazione> ordinate = new ArrayList<>(selezionate);
+        ordinate.sort(Comparator.<Prenotazione>naturalOrder());
         Map<Docente, List<Prenotazione>> perDocente = new LinkedHashMap<>();
-        for (Prenotazione p : future) {
+        for (Prenotazione p : ordinate) {
             perDocente.computeIfAbsent(p.getDocente(), d -> new ArrayList<>()).add(p);
         }
         List<Docente> docenti = new ArrayList<>(perDocente.keySet());

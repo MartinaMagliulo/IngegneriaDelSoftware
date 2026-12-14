@@ -700,6 +700,22 @@ public final class Dialoghi {
 
         StackPane ombra = new StackPane(scheda);
         ombra.getStyleClass().add("ombra-modale");
+        final StackPane ombraProprietaria = (!sullaPrincipale && proprietaria != null
+                && proprietaria.getScene() != null
+                && proprietaria.getScene().getRoot() instanceof StackPane)
+                ? (StackPane) proprietaria.getScene().getRoot() : null;
+        final Region veloModale;
+        if (ombraProprietaria != null && !ombraProprietaria.getChildren().isEmpty()
+                && ombraProprietaria.getChildren().get(0) instanceof Region) {
+            Region schedaProprietaria = (Region) ombraProprietaria.getChildren().get(0);
+            veloModale = new Region();
+            veloModale.getStyleClass().add("velo");
+            veloModale.maxWidthProperty().bind(schedaProprietaria.widthProperty());
+            veloModale.maxHeightProperty().bind(schedaProprietaria.heightProperty());
+            arrotonda(veloModale, 12);
+        } else {
+            veloModale = null;
+        }
         Scene scena = new Scene(ombra);
         scena.setFill(Color.TRANSPARENT);
         scena.getStylesheets().add(foglioStile());
@@ -724,6 +740,8 @@ public final class Dialoghi {
             FINESTRE.addFirst(finestra);
             if (sullaPrincipale) {
                 mostraVelo(true);
+            } else if (veloModale != null && !ombraProprietaria.getChildren().contains(veloModale)) {
+                ombraProprietaria.getChildren().add(veloModale);
             }
         });
         finestra.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> {
@@ -734,6 +752,8 @@ public final class Dialoghi {
             FINESTRE.remove(finestra);
             if (sullaPrincipale) {
                 mostraVelo(false);
+            } else if (veloModale != null) {
+                ombraProprietaria.getChildren().remove(veloModale);
             }
         });
         return finestra;

@@ -37,12 +37,11 @@ CREATE TABLE IF NOT EXISTS edificio (
 );
 
 -- Elenco degli edifici del dipartimento: E1 ha 4 piani (-1, 0, 1, 2), E2 ne
--- ha 3 (-1, 0, 1), E3 ne ha 3 (0, 1, 2). Le righe sono inserite al primo
+-- ha 3 (-1, 0, 1). Le righe sono inserite al primo
 -- avvio; quelle già presenti non sono toccate (ON CONFLICT DO NOTHING).
 INSERT INTO edificio (codice, numero_piani, piano_minimo) VALUES
     ('E1', 4, -1),
-    ('E2', 3, -1),
-    ('E3', 3, 0)
+    ('E2', 3, -1)
 ON CONFLICT (codice) DO NOTHING;
 
 -- Aule (ED1.1). Il codice è salvato come scritto dall'Operatore.

@@ -2,13 +2,14 @@
  * @file ModuloAulaController.java
  * @brief Definisce la classe ModuloAulaController.
  * @author Martina Magliulo
- * @date 13 dicembre 2026
- * @version 1.4
+ * @date 14 dicembre 2026
+ * @version 1.5
  */
 package it.unisa.diem.isitfree.gui;
 
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
+import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Edificio;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
@@ -599,6 +600,9 @@ public class ModuloAulaController {
     /**
      * @brief Propone in sequenza gli avvisi ai docenti e, per ciascuno accettato, lo fa inviare in sottofondo (UC16, UC18).
      *
+     * L'invio non blocca l'Operatore: la proposta successiva compare subito,
+     * mentre l'esito dell'invio arriva in basso a destra.
+     *
      * @param[in] avvisi Proposte restituite dal gestore.
      * @param[in] indice Posizione della proposta da mostrare.
      */
@@ -612,15 +616,12 @@ public class ModuloAulaController {
             prossimo.run();
             return;
         }
-        Dialoghi.inSottofondo(() -> gestore.inviaAvviso(avviso),
-            esito -> {
-                Dialoghi.esitoInvio(esito);
-                prossimo.run();
-            },
-            causa -> {
-                Dialoghi.erroreImprevisto(causa);
-                prossimo.run();
-            });
+        List<String> destinatari = new ArrayList<>();
+        for (Docente docenteAvvisato : avviso.getDocenti()) {
+            destinatari.add(docenteAvvisato.getEmail());
+        }
+        Dialoghi.inviaInSottofondo(destinatari, () -> gestore.inviaAvviso(avviso));
+        prossimo.run();
     }
 
     /**

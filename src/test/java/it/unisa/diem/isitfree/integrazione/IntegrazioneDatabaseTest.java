@@ -151,10 +151,10 @@ public class IntegrazioneDatabaseTest {
     @Test
     public void testSalvataggioERiavvio() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         gestorePrenotazioni.inserisciSerie(laboratorio, bianchi, TipoAttivita.LEZIONE,
                 "Fondamenti di Informatica", DatiDiProva.futuro(6, "11:00", "13:00"),
-                DatiDiProva.OGGI.plusDays(20));
+                DatiDiProva.OGGI.plusDays(20)).invia();
         AvvisoStrumentazione avvisoNuova = gestoreAule.modifica(laboratorio, "Laboratorio Informatico",
                 "E1", 1, 40, EnumSet.of(Dotazione.COMPUTER, Dotazione.PROIETTORE,
                         Dotazione.PRESE_ELETTRICHE, Dotazione.LAVAGNA_INTERATTIVA))
@@ -164,7 +164,7 @@ public class IntegrazioneDatabaseTest {
         gestoreDocenti.modifica(rossi, "Mario Antonio", "Rossi");
         Prenotazione seconda = prenotazioniDi(bianchi).get(1);
         gestorePrenotazioni.modifica(seconda, laboratorio, bianchi, TipoAttivita.LEZIONE,
-                "Fondamenti di Informatica", DatiDiProva.futuro(13, "14:00", "16:00"));
+                "Fondamenti di Informatica", DatiDiProva.futuro(13, "14:00", "16:00")).invia();
 
         Archivio riletto = carica(database);
 
@@ -200,14 +200,14 @@ public class IntegrazioneDatabaseTest {
     public void testCancellazioniDopoIlRiavvio() throws Exception {
         gestorePrenotazioni.inserisciSerie(laboratorio, bianchi, TipoAttivita.LEZIONE,
                 "Fondamenti di Informatica", DatiDiProva.futuro(6, "11:00", "13:00"),
-                DatiDiProva.OGGI.plusDays(20));
+                DatiDiProva.OGGI.plusDays(20)).invia();
         List<Prenotazione> occorrenze = prenotazioniDi(bianchi);
 
-        gestorePrenotazioni.eliminaConSuccessive(occorrenze.get(1));
+        gestorePrenotazioni.eliminaConSuccessive(occorrenze.get(1)).invia();
         assertEquals(1, DatabaseDiProva.conta(database, "prenotazione"));
         assertEquals(1, DatabaseDiProva.conta(database, "serie"));
 
-        gestorePrenotazioni.elimina(occorrenze.get(0));
+        gestorePrenotazioni.elimina(occorrenze.get(0)).invia();
         assertEquals(0, DatabaseDiProva.conta(database, "serie"));
         gestoreAule.elimina(laboratorio);
         gestoreDocenti.elimina(bianchi);
@@ -291,17 +291,17 @@ public class IntegrazioneDatabaseTest {
     @Test
     public void testIndisponibilitaTemporaneaSuDatabase() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         LocalDate inizio = DatiDiProva.OGGI.plusDays(1);
         LocalDate fine = DatiDiProva.OGGI.plusDays(10);
-        gestoreAule.impostaIndisponibilita(magna, inizio, fine);
+        gestoreAule.impostaIndisponibilita(magna, inizio, fine).invia();
 
         Archivio riletto = carica(database);
         ConfrontoArchivi.assertStessoContenuto(archivio, riletto);
         assertEquals(new PeriodoIndisponibilita(inizio, fine),
                 riletto.trovaAula("E2-001").get().getIndisponibilita().get());
 
-        gestoreAule.rendiDisponibile(magna);
+        gestoreAule.rendiDisponibile(magna).invia();
         Archivio dopoRipristino = carica(database);
         ConfrontoArchivi.assertStessoContenuto(archivio, dopoRipristino);
         assertFalse(dopoRipristino.trovaAula("E2-001").get().getIndisponibilita().isPresent());

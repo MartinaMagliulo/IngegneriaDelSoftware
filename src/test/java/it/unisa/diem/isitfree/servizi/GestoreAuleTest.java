@@ -19,6 +19,7 @@ import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.notifiche.CompositoreMessaggi;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.notifiche.Messaggio;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
@@ -871,7 +872,7 @@ public class GestoreAuleTest {
     public void testImpostaIndisponibilita() throws Exception {
         LocalDate inizio = DatiDiProva.OGGI.plusDays(1);
         LocalDate fine = DatiDiProva.OGGI.plusDays(10);
-        EsitoInvio esito = gestore.impostaIndisponibilita(magna, inizio, fine);
+        EsitoInvio esito = gestore.impostaIndisponibilita(magna, inizio, fine).invia();
         assertEquals(new PeriodoIndisponibilita(inizio, fine), magna.getIndisponibilita().get());
         assertEquals(new PeriodoIndisponibilita(inizio, fine),
                 deposito.trova("E2-001").get().getIndisponibilita().get());
@@ -896,7 +897,7 @@ public class GestoreAuleTest {
         deposito.aggiorna(magna);
 
         LocalDate nuovaFine = DatiDiProva.OGGI.plusDays(12);
-        EsitoInvio esito = gestore.impostaIndisponibilita(magna, inizioPrecedente, nuovaFine);
+        EsitoInvio esito = gestore.impostaIndisponibilita(magna, inizioPrecedente, nuovaFine).invia();
         assertEquals(new PeriodoIndisponibilita(inizioPrecedente, nuovaFine),
                 magna.getIndisponibilita().get());
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
@@ -923,10 +924,10 @@ public class GestoreAuleTest {
      */
     @Test
     public void testRendiDisponibileAnticipato() throws Exception {
-        gestore.impostaIndisponibilita(magna, DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(10));
+        gestore.impostaIndisponibilita(magna, DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(10)).invia();
         int inviatePrima = posta.getInviati().size();
 
-        EsitoInvio esito = gestore.rendiDisponibile(magna);
+        EsitoInvio esito = gestore.rendiDisponibile(magna).invia();
         assertFalse(magna.getIndisponibilita().isPresent());
         assertFalse(deposito.trova("E2-001").get().getIndisponibilita().isPresent());
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
@@ -949,7 +950,7 @@ public class GestoreAuleTest {
      */
     @Test
     public void testVerificaScadenzeIndisponibilita() throws Exception {
-        gestore.impostaIndisponibilita(magna, DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(6));
+        gestore.impostaIndisponibilita(magna, DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(6)).invia();
         assertFalse(gestore.hasIndisponibilitaScadute());
         assertTrue(gestore.verificaScadenzeIndisponibilita().isEmpty());
 
@@ -960,13 +961,14 @@ public class GestoreAuleTest {
         int inviatePrima = posta.getInviati().size();
 
         assertTrue(gestoreDopo.hasIndisponibilitaScadute());
-        Map<Aula, EsitoInvio> ripristinate = gestoreDopo.verificaScadenzeIndisponibilita();
+        Map<Aula, InvioPreparato> ripristinate = gestoreDopo.verificaScadenzeIndisponibilita();
         assertEquals(1, ripristinate.size());
         assertTrue(ripristinate.containsKey(magna));
         assertFalse(magna.getIndisponibilita().isPresent());
         assertFalse(deposito.trova("E2-001").get().getIndisponibilita().isPresent());
+        assertEquals(inviatePrima, posta.getInviati().size());
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()),
-                ripristinate.get(magna).getRaggiunti());
+                ripristinate.get(magna).invia().getRaggiunti());
         assertEquals(inviatePrima + 2, posta.getInviati().size());
         assertTrue(posta.getInviati().get(inviatePrima).getCorpo()
                 .contains("tornata nuovamente disponibile"));
@@ -979,7 +981,7 @@ public class GestoreAuleTest {
     public void testModificaPreservaIndisponibilita() throws Exception {
         PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
                 DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(5));
-        gestore.impostaIndisponibilita(magna, periodo.getDataInizio(), periodo.getDataFine());
+        gestore.impostaIndisponibilita(magna, periodo.getDataInizio(), periodo.getDataFine()).invia();
 
         gestore.modifica(magna, "Aula Magna Nuova", "E2", 0, 280,
                 dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO));

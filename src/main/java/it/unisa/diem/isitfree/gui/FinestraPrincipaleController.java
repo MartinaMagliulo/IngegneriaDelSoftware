@@ -3,7 +3,7 @@
  * @brief Definisce la classe FinestraPrincipaleController.
  * @author Martina Magliulo
  * @date 14 dicembre 2026
- * @version 1.4
+ * @version 1.5
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -11,7 +11,7 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.CriteriAule;
 import it.unisa.diem.isitfree.dominio.CriteriDocenti;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
@@ -21,7 +21,6 @@ import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
-import javafx.application.Platform;
 import javafx.beans.binding.DoubleBinding;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
@@ -306,27 +305,26 @@ public class FinestraPrincipaleController {
             return;
         }
         scadenzeInCorso = true;
-        Task<Map<Aula, EsitoInvio>> compito = new Task<Map<Aula, EsitoInvio>>() {
+        Task<Map<Aula, InvioPreparato>> compito = new Task<Map<Aula, InvioPreparato>>() {
             @Override
-            protected Map<Aula, EsitoInvio> call() throws Exception {
+            protected Map<Aula, InvioPreparato> call() throws Exception {
                 return gestoreAule.verificaScadenzeIndisponibilita();
             }
         };
         compito.setOnSucceeded(e -> {
             scadenzeInCorso = false;
-            Map<Aula, EsitoInvio> ripristinate = compito.getValue();
+            Map<Aula, InvioPreparato> ripristinate = compito.getValue();
             if (ripristinate == null || ripristinate.isEmpty()) {
                 return;
             }
             auleController.aggiornaElenco();
             prenotazioniController.aggiornaElenco();
             aggiornaContatori();
-            for (Map.Entry<Aula, EsitoInvio> voce : ripristinate.entrySet()) {
+            for (Map.Entry<Aula, InvioPreparato> voce : ripristinate.entrySet()) {
                 Aula aula = voce.getKey();
                 Dialoghi.avviso(TITOLO_AULA_DISPONIBILE,
                         String.format(TESTO_AULA_DISPONIBILE, aula.getCodice(), aula.getNome()));
-                final EsitoInvio esito = voce.getValue();
-                Platform.runLater(() -> Dialoghi.esitoInvio(esito));
+                Dialoghi.inviaInSottofondo(voce.getValue());
             }
         });
         compito.setOnFailed(e -> scadenzeInCorso = false);

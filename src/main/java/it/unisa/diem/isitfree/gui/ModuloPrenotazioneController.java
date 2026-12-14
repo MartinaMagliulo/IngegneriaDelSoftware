@@ -2,8 +2,8 @@
  * @file ModuloPrenotazioneController.java
  * @brief Definisce la classe ModuloPrenotazioneController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -16,7 +16,7 @@ import it.unisa.diem.isitfree.dominio.Intervallo;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.ConflittoException;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
@@ -33,8 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.Callable;
-import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -58,12 +56,13 @@ import javafx.stage.Stage;
  * disponibili (FI3.3), ma il percorso di inserimento è uno solo. Costruisce
  * l'Intervallo con data e orari digitati, chiama GestorePrenotazioni e mostra
  * l'esito: campo errato e motivo (IU2.2), prenotazioni in conflitto (IU3.3),
- * errore di salvataggio, oppure esito dell'invio dell'e-mail.
+ * errore di salvataggio, oppure conferma della registrazione.
  *
  * Usa i gestori di aule e docenti solo per riempire gli elenchi di scelta.
  *
- * Le operazioni del gestore inviano e-mail: sono eseguite in sottofondo, con
- * l'indicatore "Invio e-mail in corso…", mentre il modulo resta aperto.
+ * Il gestore salva la prenotazione e restituisce le e-mail da inviare: il
+ * modulo si chiude subito e le e-mail partono in sottofondo con
+ * Dialoghi#inviaInSottofondo(InvioPreparato), senza bloccare l'Operatore.
  *
  * @see GestorePrenotazioni
  * @see PrenotazioniController
@@ -444,8 +443,9 @@ public class ModuloPrenotazioneController {
      * mostra campo e motivo; con un conflitto mostra le prenotazioni in
      * conflitto, con aula o docente, data e orario (IU3.3, FI3.18); con un
      * errore di salvataggio mostra il messaggio (FI5.8). In questi casi il
-     * modulo resta aperto. Se tutto riesce chiude il modulo e mostra l'esito
-     * dell'invio dell'e-mail.
+     * modulo resta aperto. Se tutto riesce chiude il modulo e fa partire in
+     * sottofondo l'invio dell'e-mail: l'Operatore può continuare a lavorare
+     * e l'esito compare in basso a destra.
      *
      * Data e orari sono letti con it.unisa.diem.isitfree.util.Formati, dopo
      * aver completato gli orari scritti in fretta (es. "9" diventa 09:00): un
@@ -456,7 +456,7 @@ public class ModuloPrenotazioneController {
      * @see GestorePrenotazioni#inserisci
      * @see GestorePrenotazioni#inserisciSerie
      * @see GestorePrenotazioni#modifica
-     * @see Dialoghi#esitoInvio(EsitoInvio)
+     * @see Dialoghi#inviaInSottofondo(InvioPreparato)
      */
     @FXML
     public void onConferma() {
@@ -487,23 +487,26 @@ public class ModuloPrenotazioneController {
             return;
         }
 
-        final Aula sceltaAula = aula.getValue();
-        final Docente sceltoDocente = docente.getValue();
-        final TipoAttivita sceltoTipo = tipo.getValue();
-        final String testo = denominazione.getText();
-        final Intervallo scelto = intervallo;
-        final Prenotazione originale = prenotazioneInModifica;
-        Callable<EsitoInvio> operazione;
-        if (originale != null) {
-            operazione = () -> gestore.modifica(originale, sceltaAula, sceltoDocente, sceltoTipo, testo, scelto);
-        } else if (serie) {
-            operazione = () -> gestore.inserisciSerie(sceltaAula, sceltoDocente, sceltoTipo, testo, scelto, termine);
-        } else {
-            operazione = () -> gestore.inserisci(sceltaAula, sceltoDocente, sceltoTipo, testo, scelto);
+        Aula sceltaAula = aula.getValue();
+        Docente sceltoDocente = docente.getValue();
+        TipoAttivita sceltoTipo = tipo.getValue();
+        String testo = denominazione.getText();
+        Prenotazione originale = prenotazioneInModifica;
+        InvioPreparato invio;
+        try {
+            if (originale != null) {
+                invio = gestore.modifica(originale, sceltaAula, sceltoDocente, sceltoTipo, testo, intervallo);
+            } else if (serie) {
+                invio = gestore.inserisciSerie(sceltaAula, sceltoDocente, sceltoTipo, testo, intervallo, termine);
+            } else {
+                invio = gestore.inserisci(sceltaAula, sceltoDocente, sceltoTipo, testo, intervallo);
+            }
+        } catch (Exception e) {
+            // anche gli errori imprevisti sono mostrati all'Operatore, non solo quelli dei contratti
+            fallita(e, sceltaAula, sceltoDocente);
+            return;
         }
-        Dialoghi.inSottofondo(operazione,
-            esito -> riuscita(esito, sceltaAula, scelto, serie ? termine : null),
-            causa -> fallita(causa, sceltaAula, sceltoDocente));
+        riuscita(invio, sceltaAula, intervallo, serie ? termine : null);
     }
 
     /**
@@ -604,14 +607,14 @@ public class ModuloPrenotazioneController {
     }
 
     /**
-     * @brief Conclude una registrazione riuscita: chiude il modulo, conferma e mostra l'esito dell'e-mail.
+     * @brief Conclude una registrazione riuscita: chiude il modulo, conferma e fa partire le e-mail in sottofondo.
      *
-     * @param[in] esito Esito dell'invio delle e-mail.
+     * @param[in] invio E-mail da inviare, restituite dal gestore.
      * @param[in] sceltaAula Aula prenotata.
      * @param[in] intervallo Data e fascia oraria (della prima occorrenza, per una serie).
      * @param[in] termine Data di termine di una serie, oppure `null`.
      */
-    private void riuscita(EsitoInvio esito, Aula sceltaAula, Intervallo intervallo, LocalDate termine) {
+    private void riuscita(InvioPreparato invio, Aula sceltaAula, Intervallo intervallo, LocalDate termine) {
         boolean modificata = prenotazioneInModifica != null;
         registrata = true;
         chiudi();
@@ -625,7 +628,7 @@ public class ModuloPrenotazioneController {
         } else {
             Dialoghi.avviso(PRENOTAZIONE_AGGIUNTA, descrivi(sceltaAula, intervallo) + ".");
         }
-        Platform.runLater(() -> Dialoghi.esitoInvio(esito));
+        Dialoghi.inviaInSottofondo(invio);
     }
 
     /**

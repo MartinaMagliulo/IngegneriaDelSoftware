@@ -2,14 +2,15 @@
  * @file Dialoghi.java
  * @brief Definisce la classe di utilità Dialoghi.
  * @author Martina Magliulo
- * @date 13 dicembre 2026
- * @version 1.5
+ * @date 14 dicembre 2026
+ * @version 1.6
  */
 package it.unisa.diem.isitfree.gui;
 
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Intervallo;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.util.Formati;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -17,6 +18,7 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.time.format.TextStyle;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -27,16 +29,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.function.Consumer;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.value.ObservableValue;
-import javafx.concurrent.Task;
-import javafx.event.Event;
-import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -51,10 +52,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.RadioButton;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
-import javafx.scene.input.InputEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
@@ -86,17 +85,18 @@ import javafx.util.StringConverter;
  *
  * Oltre ai dialoghi la classe offre, al solo package `gui`, gli elementi
  * comuni a tutte le finestre: la creazione delle finestre modali con il velo
- * sulla finestra principale, gli avvisi temporanei ("toast") in basso a
- * destra, l'esecuzione in sottofondo delle operazioni che inviano e-mail con
- * l'indicatore "Invio e-mail in corso…" e le icone lineari.
+ * sulla finestra principale, gli avvisi ("toast") in basso a destra, l'invio
+ * in sottofondo delle e-mail, con l'avviso "Invio e-mail in corso…" seguito
+ * da quello con l'esito, e le icone lineari.
  *
  * La classe non può essere istanziata: offre solo metodi statici, da chiamare
- * dal thread dell'interfaccia grafica. Il solo stato che conserva è l'elenco
- * delle finestre aperte, che serve a scegliere il proprietario di ogni nuova
- * finestra modale.
+ * dal thread dell'interfaccia grafica. Lo stato che conserva è l'elenco delle
+ * finestre aperte, che serve a scegliere il proprietario di ogni nuova
+ * finestra modale, e la coda degli invii di e-mail.
  *
  * @see AmbitoCancellazione
  * @see EsitoInvio
+ * @see InvioPreparato
  */
 public final class Dialoghi {
 
@@ -232,12 +232,19 @@ public final class Dialoghi {
     /** @brief Prefisso del testo dell'avviso di invio riuscito. */
     private static final String PREFISSO_INVIATA_A = "Inviata a ";
 
-    /** @brief Titolo dell'indicatore mostrato durante l'invio delle e-mail. */
+    /** @brief Titolo dell'avviso mostrato durante l'invio delle e-mail. */
     private static final String TITOLO_INVIO_IN_CORSO = "Invio e-mail in corso…";
 
-    /** @brief Spiegazione dell'indicatore mostrato durante l'invio delle e-mail. */
+    /** @brief Spiegazione dell'avviso mostrato durante l'invio delle e-mail. */
     private static final String TESTO_INVIO_IN_CORSO =
-            "Il server di posta può impiegare alcuni secondi. Attendere.";
+            "Puoi continuare a lavorare: l'esito comparirà qui.";
+
+    /** @brief Prefisso dell'elenco dei destinatari nell'avviso di invio in corso. */
+    private static final String PREFISSO_DESTINATARI = "Destinatari: ";
+
+    /** @brief Spiegazione dell'avviso di invio interrotto da un errore imprevisto. */
+    private static final String DESCRIZIONE_ERRORE_INVIO =
+            "L'operazione è stata salvata, ma l'invio delle e-mail si è interrotto per un errore imprevisto: ";
 
     /** @brief Messaggio per un errore imprevisto durante un'operazione in sottofondo. */
     private static final String ERRORE_IMPREVISTO = "Si è verificato un errore imprevisto: ";
@@ -294,13 +301,10 @@ public final class Dialoghi {
 
     // ------------------------------------------------------------ tempi
 
-    /** @brief Attesa prima di mostrare l'indicatore di invio, per non farlo lampeggiare. */
-    private static final Duration RITARDO_INDICATORE = Duration.millis(250);
-
     /** @brief Durata di un avviso temporaneo. */
     private static final Duration DURATA_AVVISO = Duration.seconds(5);
 
-    /** @brief Durata di un avviso temporaneo che riporta indirizzi e-mail. */
+    /** @brief Durata di un avviso temporaneo che riporta gli indirizzi raggiunti. */
     private static final Duration DURATA_AVVISO_POSTA = Duration.seconds(9);
 
     /** @brief Durata della dissolvenza di un avviso temporaneo. */
@@ -332,11 +336,40 @@ public final class Dialoghi {
     /** @brief Numero di modali aperti direttamente sopra la finestra principale. */
     private static int modaliSullaPrincipale;
 
+    /** @brief Secondi dopo i quali il thread degli invii, se non ha nulla da fare, termina. */
+    private static final long ATTESA_THREAD_POSTA = 5;
+
+    /**
+     * @brief Coda degli invii di e-mail, eseguiti uno alla volta su un thread separato.
+     *
+     * Il thread non è un demone: se l'Operatore chiude l'applicazione mentre
+     * un invio è in corso, il programma termina solo dopo aver completato gli
+     * invii già chiesti, ciascuno limitato dal tempo limite di PostaSmtp
+     * (NF18). Quando la coda è vuota il thread termina da solo.
+     */
+    private static final ThreadPoolExecutor CODA_POSTA = creaCodaPosta();
+
     /**
      * @brief Costruttore privato: la classe non deve essere istanziata.
      */
     private Dialoghi() {
         throw new UnsupportedOperationException("Classe di utilità: non istanziabile");
+    }
+
+    /**
+     * @brief Crea la coda degli invii di e-mail: un solo thread, che termina quando non ha nulla da fare.
+     *
+     * @return La coda, ancora senza thread.
+     */
+    private static ThreadPoolExecutor creaCodaPosta() {
+        ThreadPoolExecutor coda = new ThreadPoolExecutor(1, 1, ATTESA_THREAD_POSTA, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<Runnable>(), compito -> {
+                    Thread thread = new Thread(compito, "isitfree-posta");
+                    thread.setDaemon(false);
+                    return thread;
+                });
+        coda.allowCoreThreadTimeOut(true);
+        return coda;
     }
 
     // ================================================== dialoghi pubblici
@@ -385,36 +418,28 @@ public final class Dialoghi {
     }
 
     /**
-     * @brief Mostra a chi è stata inviata l'e-mail e chi non è stato raggiunto.
+     * @brief Mostra in basso a destra a chi è stata inviata l'e-mail e chi non è stato raggiunto.
      *
-     * Se tutti gli invii sono riusciti mostra un avviso temporaneo con gli
-     * indirizzi raggiunti (FI6.14), senza interrompere il lavoro. Se almeno un
-     * invio non è riuscito apre invece una finestra modale che elenca in
-     * evidenza gli indirizzi non raggiunti (FI6.13) e quelli raggiunti,
-     * ricordando che l'operazione è comunque salvata (FI6.12). Se l'esito è
-     * vuoto non mostra nulla.
+     * Non interrompe mai il lavoro dell'Operatore: l'esito compare come avviso
+     * in basso a destra, sopra gli altri avvisi.
+     * - Se tutti gli invii sono riusciti, l'avviso elenca gli indirizzi
+     *   raggiunti (FI6.14) e scompare da solo dopo alcuni secondi.
+     * - Se almeno un invio non è riuscito, l'avviso ricorda che l'operazione
+     *   è comunque salvata (FI6.12), elenca in evidenza gli indirizzi non
+     *   raggiunti (FI6.13) e, se ce ne sono, quelli raggiunti; resta visibile
+     *   finché l'Operatore non lo chiude, così l'errore non passa inosservato.
+     * - Se l'esito è vuoto non mostra nulla.
      *
      * @pre `esito != null`
      *
-     * @param[in] esito Esito restituito dal gestore dopo l'operazione.
+     * @param[in] esito Esito dell'invio delle e-mail.
      * @see EsitoInvio#completo()
      * @see EsitoInvio#getNonRaggiunti()
+     * @see #inviaInSottofondo(InvioPreparato)
      */
     public static void esitoInvio(EsitoInvio esito) {
-        mostraEsito(esito.getRaggiunti(), esito.getNonRaggiunti());
-    }
-
-    /**
-     * @brief Mostra l'esito di un invio a partire dagli indirizzi raggiunti e non raggiunti.
-     *
-     * Con tutti gli indirizzi raggiunti mostra un avviso temporaneo; con
-     * almeno un indirizzo non raggiunto apre il dialogo che li elenca; senza
-     * indirizzi non mostra nulla.
-     *
-     * @param[in] raggiunti Indirizzi a cui l'e-mail è stata inviata.
-     * @param[in] nonRaggiunti Indirizzi a cui l'invio non è riuscito.
-     */
-    private static void mostraEsito(List<String> raggiunti, List<String> nonRaggiunti) {
+        List<String> raggiunti = esito.getRaggiunti();
+        List<String> nonRaggiunti = esito.getNonRaggiunti();
         if (raggiunti.isEmpty() && nonRaggiunti.isEmpty()) {
             return;
         }
@@ -423,14 +448,16 @@ public final class Dialoghi {
                     ICONA_POSTA, DURATA_AVVISO_POSTA);
             return;
         }
-        VBox corpo = new VBox(14);
-        corpo.getChildren().add(elencoIndirizzi(ETICHETTA_NON_RAGGIUNTI, nonRaggiunti, true));
-        if (!raggiunti.isEmpty()) {
-            corpo.getChildren().add(elencoIndirizzi(ETICHETTA_RAGGIUNTI, raggiunti, false));
+        boolean nessuno = raggiunti.isEmpty();
+        List<Node> righe = new ArrayList<>();
+        righe.add(testoAvviso(DESCRIZIONE_INVIO_FALLITO));
+        righe.add(testoAvviso(ETICHETTA_NON_RAGGIUNTI + ": " + String.join(", ", nonRaggiunti),
+                "toast-non-raggiunti"));
+        if (!nessuno) {
+            righe.add(testoAvviso(ETICHETTA_RAGGIUNTI + ": " + String.join(", ", raggiunti)));
         }
-        String titolo = raggiunti.isEmpty() ? TITOLO_INVIO_FALLITO : TITOLO_INVIO_PARZIALE;
-        mostraInformazione(iconaModale(ICONA_POSTA, "attenzione"), titolo,
-                DESCRIZIONE_INVIO_FALLITO, corpo);
+        mostraAvviso(simboloAvviso(ICONA_POSTA, nessuno ? "errore" : "attenzione"),
+                nessuno ? TITOLO_INVIO_FALLITO : TITOLO_INVIO_PARZIALE, righe, null);
     }
 
     // ============================================ dialoghi del package
@@ -763,66 +790,73 @@ public final class Dialoghi {
     }
 
     /**
-     * @brief Esegue in sottofondo un'operazione che può inviare e-mail.
+     * @brief Invia in sottofondo le e-mail preparate da un gestore, senza bloccare l'Operatore.
      *
-     * Il server SMTP è remoto e può impiegare fino a qualche secondo per
-     * messaggio (NF18): l'operazione gira quindi in un `Task`, mentre la
-     * finestra attiva non accetta comandi e, dopo un breve ritardo, mostra
-     * l'indicatore modale "Invio e-mail in corso…". Al termine, sul thread
-     * dell'interfaccia grafica, chiama `successo` con il risultato oppure
-     * `fallimento` con l'eccezione sollevata.
+     * Il server SMTP è remoto e può impiegare fino a 10 secondi per
+     * messaggio (NF18). L'operazione è già salvata (FI6.11): mentre le
+     * e-mail partono l'Operatore può continuare a lavorare. In basso a destra
+     * compare subito l'avviso "Invio e-mail in corso…" con i destinatari; al
+     * termine è sostituito dall'avviso con l'esito (esitoInvio()).
      *
-     * L'operazione non deve toccare l'interfaccia grafica.
+     * Gli invii sono eseguiti uno alla volta, nell'ordine in cui sono
+     * chiesti, su un thread separato. Se l'Operatore chiude l'applicazione
+     * mentre un invio è in corso, gli invii già chiesti sono completati prima
+     * che il programma termini.
      *
-     * @pre Nessun parametro è `null`.
+     * Se l'invio è vuoto non mostra nulla.
      *
-     * @tparam T Tipo del risultato dell'operazione.
-     * @param[in] operazione Operazione da eseguire (chiamata a un gestore).
-     * @param[in] successo Azione da eseguire con il risultato.
-     * @param[in] fallimento Azione da eseguire con l'eccezione.
+     * @pre `invio != null` e invia() non è ancora stato chiamato.
+     *
+     * @param[in] invio E-mail restituite dal gestore dopo il salvataggio.
+     * @see #esitoInvio(EsitoInvio)
+     * @see InvioPreparato#invia()
      */
-    static <T> void inSottofondo(final Callable<T> operazione, final Consumer<T> successo,
-            final Consumer<Throwable> fallimento) {
-        final Task<T> compito = new Task<T>() {
-            @Override
-            protected T call() throws Exception {
-                return operazione.call();
-            }
-        };
-        final Stage attiva = FINESTRE.peekFirst();
-        final EventHandler<InputEvent> blocco = Event::consume;
-        if (attiva != null && attiva.getScene() != null) {
-            attiva.getScene().addEventFilter(InputEvent.ANY, blocco);
+    static void inviaInSottofondo(InvioPreparato invio) {
+        if (invio.isVuoto()) {
+            return;
         }
-        final Stage[] indicatore = {null};
-        final PauseTransition attesa = new PauseTransition(RITARDO_INDICATORE);
-        attesa.setOnFinished(e -> {
-            if (!compito.isDone()) {
-                indicatore[0] = creaModale(schedaIndicatore(), () -> { });
-                indicatore[0].show();
+        inviaInSottofondo(invio.getDestinatari(), invio::invia);
+    }
+
+    /**
+     * @brief Esegue in sottofondo un invio di e-mail, mostrando l'avviso "in corso" e poi quello con l'esito.
+     *
+     * Versione di inviaInSottofondo(InvioPreparato) per gli invii che non
+     * seguono un salvataggio, come l'avviso di variazione della
+     * strumentazione (UC16, UC18): `invio` è l'intera chiamata al gestore.
+     *
+     * Se `invio` solleva un'eccezione imprevista, l'avviso "in corso" è
+     * sostituito da un avviso di errore che resta finché l'Operatore non lo
+     * chiude.
+     *
+     * @pre Nessun parametro è `null`; `destinatari` non è vuota; `invio` non
+     *      tocca l'interfaccia grafica.
+     *
+     * @param[in] destinatari Indirizzi da mostrare mentre l'invio è in corso.
+     * @param[in] invio Invio da eseguire; restituisce l'esito.
+     * @see #esitoInvio(EsitoInvio)
+     */
+    static void inviaInSottofondo(List<String> destinatari, final Callable<EsitoInvio> invio) {
+        final Runnable togliInCorso = avvisoInvioInCorso(destinatari);
+        CODA_POSTA.execute(() -> {
+            EsitoInvio esito = null;
+            Throwable errore = null;
+            try {
+                esito = invio.call();
+            } catch (Exception | Error e) {
+                errore = e;
             }
+            final EsitoInvio risultato = esito;
+            final Throwable causa = errore;
+            sulThreadGrafico(() -> {
+                togliInCorso.run();
+                if (causa == null) {
+                    esitoInvio(risultato);
+                } else {
+                    avvisoErroreInvio(causa);
+                }
+            });
         });
-        final Runnable termina = () -> {
-            attesa.stop();
-            if (attiva != null && attiva.getScene() != null) {
-                attiva.getScene().removeEventFilter(InputEvent.ANY, blocco);
-            }
-            if (indicatore[0] != null) {
-                indicatore[0].close();
-            }
-        };
-        compito.setOnSucceeded(e -> {
-            termina.run();
-            successo.accept(compito.getValue());
-        });
-        compito.setOnFailed(e -> {
-            termina.run();
-            fallimento.accept(compito.getException());
-        });
-        Thread esecutore = new Thread(compito, "isitfree-operazione");
-        esecutore.setDaemon(true);
-        attesa.play();
-        esecutore.start();
     }
 
     /**
@@ -1594,69 +1628,6 @@ public final class Dialoghi {
     }
 
     /**
-     * @brief Crea l'elenco degli indirizzi dell'esito dell'invio.
-     *
-     * @param[in] titolo Intestazione dell'elenco.
-     * @param[in] indirizzi Indirizzi da elencare.
-     * @param[in] nonRaggiunti `true` per evidenziarli come non raggiunti.
-     * @return L'elenco.
-     */
-    private static VBox elencoIndirizzi(String titolo, List<String> indirizzi, boolean nonRaggiunti) {
-        Label intestazione = new Label(titolo);
-        intestazione.getStyleClass().add("etichetta-sezione-modale");
-        VBox elenco = new VBox();
-        elenco.getStyleClass().add("elenco-modale");
-        for (int i = 0; i < indirizzi.size(); i++) {
-            Label indirizzo = new Label(indirizzi.get(i));
-            if (nonRaggiunti) {
-                indirizzo.getStyleClass().add("indirizzo-non-raggiunto");
-            }
-            HBox riga = new HBox(10, icona(nonRaggiunti ? ICONA_ERRORE : ICONA_SPUNTA, "icona-16",
-                    nonRaggiunti ? "tratto-rosso" : "tratto-verde"), indirizzo);
-            riga.setAlignment(Pos.CENTER_LEFT);
-            VBox voce = new VBox(riga);
-            voce.getStyleClass().add("voce-elenco");
-            if (i == indirizzi.size() - 1) {
-                voce.getStyleClass().add("ultima");
-            }
-            elenco.getChildren().add(voce);
-        }
-        ScrollPane scorrimento = new ScrollPane(elenco);
-        scorrimento.getStyleClass().add("scorrimento-elenco");
-        scorrimento.setFitToWidth(true);
-        scorrimento.setMaxHeight(180);
-        scorrimento.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        return new VBox(6, intestazione, scorrimento);
-    }
-
-    /**
-     * @brief Costruisce la scheda dell'indicatore "Invio e-mail in corso…".
-     *
-     * @return La scheda.
-     */
-    private static VBox schedaIndicatore() {
-        ProgressIndicator rotella = new ProgressIndicator();
-        // dimensione fissa: altrimenti la riga la schiaccia per far posto al testo
-        rotella.setMinSize(28, 28);
-        rotella.setPrefSize(28, 28);
-        rotella.setMaxSize(28, 28);
-        Label titolo = new Label(TITOLO_INVIO_IN_CORSO);
-        titolo.getStyleClass().add("titolo-modale");
-        Label testo = new Label(TESTO_INVIO_IN_CORSO);
-        testo.getStyleClass().add("descrizione-modale");
-        testo.setWrapText(true);
-        VBox testi = new VBox(4, titolo, testo);
-        HBox.setHgrow(testi, Priority.ALWAYS);
-        HBox riga = new HBox(16, rotella, testi);
-        riga.getStyleClass().add("indicatore");
-        VBox scheda = new VBox(riga);
-        scheda.getStyleClass().add("modale");
-        scheda.setPrefWidth(400);
-        scheda.setMaxWidth(400);
-        return scheda;
-    }
-
-    /**
      * @brief Mostra un avviso temporaneo con l'icona e la durata indicate.
      *
      * @param[in] titolo Titolo dell'avviso.
@@ -1665,8 +1636,109 @@ public final class Dialoghi {
      * @param[in] durata Tempo dopo il quale l'avviso scompare.
      */
     private static void avviso(String titolo, String testo, String percorsoIcona, Duration durata) {
+        String classe = percorsoIcona.equals(ICONA_POSTA) ? "posta" : null;
+        mostraAvviso(simboloAvviso(percorsoIcona, classe), titolo,
+                Collections.<Node>singletonList(testoAvviso(testo)), durata);
+    }
+
+    /**
+     * @brief Mostra l'avviso "Invio e-mail in corso…" con i destinatari, finché non viene tolto.
+     *
+     * @param[in] destinatari Indirizzi a cui si sta scrivendo.
+     * @return L'azione che toglie l'avviso; non fa nulla se l'avviso è già
+     *         stato chiuso dall'Operatore.
+     */
+    private static Runnable avvisoInvioInCorso(List<String> destinatari) {
+        ProgressIndicator rotella = new ProgressIndicator();
+        // dimensione fissa: altrimenti la riga la allarga per far posto al testo
+        rotella.setMinSize(20, 20);
+        rotella.setPrefSize(20, 20);
+        rotella.setMaxSize(20, 20);
+        StackPane simbolo = new StackPane(rotella);
+        simbolo.getStyleClass().addAll("toast-icona", "in-corso");
+        List<Node> righe = new ArrayList<>();
+        righe.add(testoAvviso(PREFISSO_DESTINATARI + String.join(", ", destinatari)));
+        righe.add(testoAvviso(TESTO_INVIO_IN_CORSO));
+        return mostraAvviso(simbolo, TITOLO_INVIO_IN_CORSO, righe, null);
+    }
+
+    /**
+     * @brief Mostra l'avviso di un invio interrotto da un errore imprevisto; resta finché l'Operatore non lo chiude.
+     *
+     * @param[in] causa Eccezione sollevata durante l'invio.
+     */
+    private static void avvisoErroreInvio(Throwable causa) {
+        List<Node> righe = Collections.<Node>singletonList(
+                testoAvviso(DESCRIZIONE_ERRORE_INVIO + causa));
+        mostraAvviso(simboloAvviso(ICONA_POSTA, "errore"), TITOLO_INVIO_FALLITO, righe, null);
+    }
+
+    /**
+     * @brief Crea il simbolo tondo a sinistra di un avviso.
+     *
+     * @param[in] percorsoIcona Icona (viewBox 24).
+     * @param[in] classe Classe di stile del colore (`posta`, `attenzione`,
+     *                   `errore`); `null` per il verde delle operazioni riuscite.
+     * @return Il simbolo.
+     */
+    private static StackPane simboloAvviso(String percorsoIcona, String classe) {
+        StackPane simbolo = new StackPane(icona(percorsoIcona, "icona-14"));
+        simbolo.getStyleClass().add("toast-icona");
+        if (classe != null) {
+            simbolo.getStyleClass().add(classe);
+        }
+        return simbolo;
+    }
+
+    /**
+     * @brief Crea una riga di testo di un avviso, che va a capo se serve.
+     *
+     * @param[in] testo Testo della riga.
+     * @param[in] classi Classi di stile aggiuntive.
+     * @return L'etichetta.
+     */
+    private static Label testoAvviso(String testo, String... classi) {
+        Label etichetta = new Label(testo);
+        etichetta.getStyleClass().add("toast-testo");
+        etichetta.getStyleClass().addAll(classi);
+        etichetta.setWrapText(true);
+        return etichetta;
+    }
+
+    /**
+     * @brief Esegue un'azione sul thread dell'interfaccia grafica.
+     *
+     * Se l'applicazione è già stata chiusa non esegue nulla: un invio
+     * terminato dopo la chiusura non ha più nulla da mostrare.
+     *
+     * @param[in] azione Azione da eseguire.
+     */
+    private static void sulThreadGrafico(Runnable azione) {
+        try {
+            Platform.runLater(azione);
+        } catch (IllegalStateException chiusa) {
+            // interfaccia grafica già terminata: l'esito non si può più mostrare
+        }
+    }
+
+    /**
+     * @brief Mostra un avviso in basso a destra, sopra gli altri.
+     *
+     * Se la finestra principale non è ancora registrata non mostra nulla.
+     * L'avviso si chiude con la ×; con una durata scompare anche da solo,
+     * ma non mentre il mouse ci passa sopra.
+     *
+     * @param[in] simbolo Simbolo tondo a sinistra.
+     * @param[in] titolo Titolo dell'avviso.
+     * @param[in] righe Righe di testo sotto il titolo.
+     * @param[in] durata Tempo dopo il quale l'avviso scompare; `null` perché
+     *                   resti finché non viene chiuso.
+     * @return L'azione che toglie l'avviso; chiamarla più volte non ha altri effetti.
+     */
+    private static Runnable mostraAvviso(Node simbolo, String titolo, List<Node> righe,
+            Duration durata) {
         if (radicePrincipale == null) {
-            return;
+            return () -> { };
         }
         if (stratoAvvisi == null) {
             stratoAvvisi = new VBox();
@@ -1679,17 +1751,11 @@ public final class Dialoghi {
         }
         stratoAvvisi.toFront();
 
-        StackPane simbolo = new StackPane(icona(percorsoIcona, "icona-14"));
-        simbolo.getStyleClass().add("toast-icona");
-        if (percorsoIcona.equals(ICONA_POSTA)) {
-            simbolo.getStyleClass().add("posta");
-        }
         Label etichettaTitolo = new Label(titolo);
         etichettaTitolo.getStyleClass().add("toast-titolo");
-        Label etichettaTesto = new Label(testo);
-        etichettaTesto.getStyleClass().add("toast-testo");
-        etichettaTesto.setWrapText(true);
-        VBox testi = new VBox(2, etichettaTitolo, etichettaTesto);
+        etichettaTitolo.setWrapText(true);
+        VBox testi = new VBox(2, etichettaTitolo);
+        testi.getChildren().addAll(righe);
         HBox.setHgrow(testi, Priority.ALWAYS);
         testi.setMinWidth(0);
         Button chiudi = new Button();
@@ -1703,19 +1769,29 @@ public final class Dialoghi {
         toast.getStyleClass().add("toast");
         stratoAvvisi.getChildren().add(toast);
 
-        final PauseTransition attesa = new PauseTransition(durata);
+        final PauseTransition attesa = durata != null ? new PauseTransition(durata) : null;
+        final boolean[] tolto = {false};
         final Runnable togli = () -> {
-            attesa.stop();
+            if (tolto[0]) {
+                return;
+            }
+            tolto[0] = true;
+            if (attesa != null) {
+                attesa.stop();
+            }
             FadeTransition dissolvenza = new FadeTransition(DISSOLVENZA, toast);
             dissolvenza.setToValue(0);
             dissolvenza.setOnFinished(e -> stratoAvvisi.getChildren().remove(toast));
             dissolvenza.play();
         };
         chiudi.setOnAction(e -> togli.run());
-        attesa.setOnFinished(e -> togli.run());
-        toast.setOnMouseEntered(e -> attesa.pause());
-        toast.setOnMouseExited(e -> attesa.play());
-        attesa.play();
+        if (attesa != null) {
+            attesa.setOnFinished(e -> togli.run());
+            toast.setOnMouseEntered(e -> attesa.pause());
+            toast.setOnMouseExited(e -> attesa.play());
+            attesa.play();
+        }
+        return togli;
     }
 
     /**

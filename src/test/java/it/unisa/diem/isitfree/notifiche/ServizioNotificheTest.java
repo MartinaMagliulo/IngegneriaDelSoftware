@@ -78,7 +78,7 @@ public class ServizioNotificheTest {
      */
     @Test
     public void testNotificaInserimentoSingola() {
-        EsitoInvio esito = servizio.notificaInserimento(Collections.singletonList(futura));
+        EsitoInvio esito = servizio.notificaInserimento(Collections.singletonList(futura)).invia();
         assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
         assertTrue(esito.completo());
@@ -99,7 +99,7 @@ public class ServizioNotificheTest {
     public void testNotificaInserimentoSerie() {
         List<Prenotazione> serie = DatiDiProva.occorrenze(magna, rossi,
                 DatiDiProva.futuro(5, "11:00", "13:00"), DatiDiProva.OGGI.plusDays(19));
-        EsitoInvio esito = servizio.notificaInserimento(serie);
+        EsitoInvio esito = servizio.notificaInserimento(serie).invia();
         assertEquals(1, posta.getInviati().size());
         String corpo = posta.getInviati().get(0).getCorpo();
         assertTrue(corpo.contains("14/12/2026") && corpo.contains("21/12/2026")
@@ -121,7 +121,7 @@ public class ServizioNotificheTest {
     @Test
     public void testNotificaInserimentoInvioNonRiuscito() {
         posta.fallisciPer(ROSSI);
-        EsitoInvio esito = servizio.notificaInserimento(Collections.singletonList(futura));
+        EsitoInvio esito = servizio.notificaInserimento(Collections.singletonList(futura)).invia();
         assertEquals(Collections.singletonList(ROSSI), esito.getNonRaggiunti());
         assertTrue(esito.getRaggiunti().isEmpty());
         assertFalse(esito.completo());
@@ -141,7 +141,7 @@ public class ServizioNotificheTest {
      */
     @Test
     public void testNotificaModificaStessoDocente() {
-        EsitoInvio esito = servizio.notificaModifica(futura, rossi);
+        EsitoInvio esito = servizio.notificaModifica(futura, rossi).invia();
         assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
     }
@@ -160,7 +160,7 @@ public class ServizioNotificheTest {
     @Test
     public void testNotificaModificaStessoDocenteMaiuscole() {
         Docente stesso = DatiDiProva.docente("MARIO.ROSSI@unisa.it", "Mario", "Rossi");
-        servizio.notificaModifica(futura, stesso);
+        servizio.notificaModifica(futura, stesso).invia();
         assertEquals(1, posta.getInviati().size());
     }
 
@@ -178,7 +178,7 @@ public class ServizioNotificheTest {
      */
     @Test
     public void testNotificaModificaDocenteCambiato() {
-        EsitoInvio esito = servizio.notificaModifica(futura, bianchi);
+        EsitoInvio esito = servizio.notificaModifica(futura, bianchi).invia();
         assertEquals(Arrays.asList(ROSSI, BIANCHI), posta.getDestinatari());
         assertTrue(posta.getInviati().get(0).getOggetto().startsWith("Prenotazione modificata"));
         assertTrue(posta.getInviati().get(1).getOggetto().startsWith("Prenotazione non più assegnata"));
@@ -200,7 +200,7 @@ public class ServizioNotificheTest {
     @Test
     public void testNotificaModificaPrimoInvioNonRiuscito() {
         posta.fallisciPer(ROSSI);
-        EsitoInvio esito = servizio.notificaModifica(futura, bianchi);
+        EsitoInvio esito = servizio.notificaModifica(futura, bianchi).invia();
         assertEquals(Collections.singletonList(ROSSI), esito.getNonRaggiunti());
         assertEquals(Collections.singletonList(BIANCHI), esito.getRaggiunti());
         assertEquals(2, posta.getRicevuti().size());
@@ -221,7 +221,7 @@ public class ServizioNotificheTest {
      */
     @Test
     public void testNotificaCancellazioneFutura() {
-        EsitoInvio esito = servizio.notificaCancellazione(Collections.singletonList(futura));
+        EsitoInvio esito = servizio.notificaCancellazione(Collections.singletonList(futura)).invia();
         assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
         assertTrue(posta.getInviati().get(0).getOggetto().startsWith("Prenotazione cancellata"));
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
@@ -243,7 +243,7 @@ public class ServizioNotificheTest {
     public void testNotificaCancellazionePassata() {
         Prenotazione passata = DatiDiProva.prenotazione(magna, rossi,
                 DatiDiProva.passato(2, "09:00", "11:00"));
-        EsitoInvio esito = servizio.notificaCancellazione(Collections.singletonList(passata));
+        EsitoInvio esito = servizio.notificaCancellazione(Collections.singletonList(passata)).invia();
         assertTrue(posta.getRicevuti().isEmpty());
         assertTrue(esito.getRaggiunti().isEmpty());
         assertTrue(esito.getNonRaggiunti().isEmpty());
@@ -264,7 +264,7 @@ public class ServizioNotificheTest {
     public void testNotificaCancellazioneGiaIniziata() {
         Prenotazione iniziata = DatiDiProva.prenotazione(magna, rossi,
                 DatiDiProva.oggi("08:00", "10:00"));
-        servizio.notificaCancellazione(Collections.singletonList(iniziata));
+        servizio.notificaCancellazione(Collections.singletonList(iniziata)).invia();
         assertTrue(posta.getRicevuti().isEmpty());
     }
 
@@ -283,7 +283,7 @@ public class ServizioNotificheTest {
     public void testNotificaCancellazioneInizioUgualeAdesso() {
         Prenotazione adesso = DatiDiProva.prenotazione(magna, rossi,
                 DatiDiProva.oggi("09:00", "10:00"));
-        servizio.notificaCancellazione(Collections.singletonList(adesso));
+        servizio.notificaCancellazione(Collections.singletonList(adesso)).invia();
         assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
     }
 
@@ -302,7 +302,7 @@ public class ServizioNotificheTest {
     public void testNotificaCancellazioneEscludeTrascorse() {
         List<Prenotazione> serie = DatiDiProva.occorrenze(magna, rossi,
                 DatiDiProva.passato(7, "08:00", "10:00"), DatiDiProva.OGGI.plusDays(14));
-        servizio.notificaCancellazione(serie);
+        servizio.notificaCancellazione(serie).invia();
         assertEquals(1, posta.getInviati().size());
         String corpo = posta.getInviati().get(0).getCorpo();
         assertTrue(corpo.contains("16/12/2026") && corpo.contains("23/12/2026"));
@@ -330,7 +330,7 @@ public class ServizioNotificheTest {
         Prenotazione seconda = serie.get(1);
         seconda.aggiornaDa(new Prenotazione(seconda.getId(), magna, bianchi,
                 seconda.getTipo(), seconda.getDenominazione(), seconda.getIntervallo(), null));
-        EsitoInvio esito = servizio.notificaCancellazione(serie);
+        EsitoInvio esito = servizio.notificaCancellazione(serie).invia();
         assertEquals(Arrays.asList(BIANCHI, ROSSI), posta.getDestinatari());
         String perBianchi = posta.getInviati().get(0).getCorpo();
         String perRossi = posta.getInviati().get(1).getCorpo();
@@ -353,7 +353,7 @@ public class ServizioNotificheTest {
      */
     @Test
     public void testNotificaCancellazioneListaVuota() {
-        EsitoInvio esito = servizio.notificaCancellazione(new ArrayList<Prenotazione>());
+        EsitoInvio esito = servizio.notificaCancellazione(new ArrayList<Prenotazione>()).invia();
         assertTrue(posta.getRicevuti().isEmpty());
         assertTrue(esito.getRaggiunti().isEmpty());
         assertTrue(esito.completo());
@@ -484,7 +484,7 @@ public class ServizioNotificheTest {
         Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi,
                 DatiDiProva.futuro(6, "14:00", "16:00"));
         EsitoInvio esito = servizio.notificaCancellazioneAula(
-                Arrays.asList(passata, futura, futuraBianchi));
+                Arrays.asList(passata, futura, futuraBianchi)).invia();
         assertEquals(Arrays.asList(BIANCHI, ROSSI), posta.getDestinatari());
         assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
         assertTrue(posta.getInviati().get(0).getCorpo().contains("Aula Cancellata"));
@@ -501,7 +501,7 @@ public class ServizioNotificheTest {
                 LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 20));
         Prenotazione passata = DatiDiProva.prenotazione(magna, bianchi, DatiDiProva.passato(2, "09:00", "11:00"));
         EsitoInvio esito = servizio.notificaIndisponibilitaAula(
-                magna, periodo, Arrays.asList(passata, futura));
+                magna, periodo, Arrays.asList(passata, futura)).invia();
         assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
         String corpo = posta.getInviati().get(0).getCorpo();
@@ -520,7 +520,7 @@ public class ServizioNotificheTest {
         ServizioNotifiche servizioDopo = new ServizioNotifiche(posta, new CompositoreMessaggi(), dopoScadenza);
         Prenotazione vecchia = DatiDiProva.prenotazione(magna, bianchi, DatiDiProva.passato(2, "09:00", "11:00"));
         EsitoInvio esito = servizioDopo.notificaAulaDisponibile(
-                magna, periodo, Arrays.asList(vecchia, futura));
+                magna, periodo, Arrays.asList(vecchia, futura)).invia();
         assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
         assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
         assertTrue(posta.getInviati().get(0).getCorpo().contains("tornata nuovamente disponibile"));

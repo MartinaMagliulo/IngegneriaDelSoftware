@@ -1754,18 +1754,6 @@
     -fx-text-fill: #404040;
 }
 
-.indirizzo-non-raggiunto {
-    -fx-font-family: "Segoe UI Semibold";
-    -fx-text-fill: #B42318;
-}
-
-/* Indicatore modale durante l'invio delle e-mail. */
-.indicatore {
-    -fx-padding: 22 24 22 24;
-    -fx-spacing: 16;
-    -fx-alignment: center-left;
-}
-
 .progress-indicator {
     -fx-progress-color: #13254A;
 }
@@ -1815,6 +1803,31 @@
     -fx-stroke-width: 2.2;
 }
 
+/* Invio delle e-mail in corso: rotella al posto dell'icona. */
+.toast-icona.in-corso {
+    -fx-background-color: transparent;
+}
+
+/* Invio parzialmente riuscito. */
+.toast-icona.attenzione {
+    -fx-background-color: #FFFAEB;
+}
+
+.toast-icona.attenzione .tratto {
+    -fx-stroke: #B54708;
+    -fx-stroke-width: 2.2;
+}
+
+/* Nessuna e-mail inviata. */
+.toast-icona.errore {
+    -fx-background-color: #FEF3F2;
+}
+
+.toast-icona.errore .tratto {
+    -fx-stroke: #B42318;
+    -fx-stroke-width: 2.2;
+}
+
 .toast-titolo {
     -fx-font-size: 14px;
     -fx-font-family: "Segoe UI Semibold";
@@ -1823,6 +1836,12 @@
 .toast-testo {
     -fx-font-size: 13px;
     -fx-text-fill: #6B6B6B;
+}
+
+/* Indirizzi non raggiunti, in evidenza (FI6.13). */
+.toast-testo.toast-non-raggiunti {
+    -fx-font-family: "Segoe UI Semibold";
+    -fx-text-fill: #B42318;
 }
 
 /* ------------------------------------------------------ errore di avvio */

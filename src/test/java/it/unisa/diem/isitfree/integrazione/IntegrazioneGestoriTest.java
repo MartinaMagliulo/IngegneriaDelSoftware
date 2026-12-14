@@ -22,6 +22,7 @@ import it.unisa.diem.isitfree.dominio.TipoAttivita;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.notifiche.CompositoreMessaggi;
 import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.notifiche.Messaggio;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
@@ -176,7 +177,7 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testInserimentoEConsultazione() throws Exception {
         EsitoInvio esito = gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE,
-                DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00"));
+                DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00")).invia();
 
         assertTrue(esito.completo());
         assertEquals(Arrays.asList(ROSSI), esito.getRaggiunti());
@@ -228,7 +229,7 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testConflittiFraGestori() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(12, "09:00", "11:00"));
+                DatiDiProva.futuro(12, "09:00", "11:00")).invia();
         Prenotazione esistente = prenotazioniDi(rossi).get(0);
 
         ConflittoException aula = assertThrows(ConflittoException.class,
@@ -252,7 +253,7 @@ public class IntegrazioneGestoriTest {
         assertEquals(1, posta.getRicevuti().size());
 
         EsitoInvio contiguo = gestorePrenotazioni.inserisci(magna, bianchi,
-                TipoAttivita.SEMINARIO, "Seminario", DatiDiProva.futuro(12, "11:00", "13:00"));
+                TipoAttivita.SEMINARIO, "Seminario", DatiDiProva.futuro(12, "11:00", "13:00")).invia();
         assertEquals(Arrays.asList(BIANCHI), contiguo.getRaggiunti());
         assertEquals(2, archivio.getPrenotazioni().size());
         assertDepositiAllineati();
@@ -280,11 +281,11 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testModificaConCambioDocente() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         Prenotazione prenotazione = prenotazioniDi(rossi).get(0);
 
         EsitoInvio esito = gestorePrenotazioni.modifica(prenotazione, laboratorio, bianchi,
-                TipoAttivita.LEZIONE, DENOMINAZIONE, DatiDiProva.futuro(6, "14:00", "16:00"));
+                TipoAttivita.LEZIONE, DENOMINAZIONE, DatiDiProva.futuro(6, "14:00", "16:00")).invia();
 
         assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
         List<Messaggio> inviati = posta.getInviati();
@@ -326,7 +327,7 @@ public class IntegrazioneGestoriTest {
     public void testSerieECancellazioni() throws Exception {
         EsitoInvio conferma = gestorePrenotazioni.inserisciSerie(laboratorio, bianchi,
                 TipoAttivita.LEZIONE, "Fondamenti di Informatica",
-                DatiDiProva.futuro(6, "11:00", "13:00"), DatiDiProva.OGGI.plusDays(20));
+                DatiDiProva.futuro(6, "11:00", "13:00"), DatiDiProva.OGGI.plusDays(20)).invia();
         assertEquals(Arrays.asList(BIANCHI), conferma.getRaggiunti());
         assertEquals(1, posta.getInviati().size());
         assertTrue(oggettoUltimaEmail().startsWith("Conferma prenotazione ricorrente"));
@@ -340,7 +341,7 @@ public class IntegrazioneGestoriTest {
         assertEquals("L'aula E1-105 ha 3 prenotazioni associate e non può essere eliminata.",
                 conTre.getMessage());
 
-        EsitoInvio successive = gestorePrenotazioni.eliminaConSuccessive(occorrenze.get(1));
+        EsitoInvio successive = gestorePrenotazioni.eliminaConSuccessive(occorrenze.get(1)).invia();
         assertEquals(Arrays.asList(BIANCHI), successive.getRaggiunti());
         assertTrue(oggettoUltimaEmail().startsWith("Prenotazioni cancellate"));
         assertEquals(Arrays.asList(occorrenze.get(0)), prenotazioniDi(bianchi));
@@ -350,7 +351,7 @@ public class IntegrazioneGestoriTest {
         assertEquals("L'aula E1-105 ha 1 prenotazione associata e non può essere eliminata.",
                 conUna.getMessage());
 
-        gestorePrenotazioni.elimina(occorrenze.get(0));
+        gestorePrenotazioni.elimina(occorrenze.get(0)).invia();
         assertTrue(oggettoUltimaEmail().startsWith("Prenotazione cancellata"));
         gestoreAule.elimina(laboratorio);
 
@@ -383,9 +384,9 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testAvvisoStrumentazione() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         gestorePrenotazioni.inserisci(magna, bianchi, TipoAttivita.ESAME, "Fisica I",
-                DatiDiProva.futuro(6, "09:00", "11:00"));
+                DatiDiProva.futuro(6, "09:00", "11:00")).invia();
         List<Prenotazione> trascorsa = Collections.singletonList(DatiDiProva.prenotazione(
                 magna, rossi, DatiDiProva.passato(2, "09:00", "11:00")));
         archivio.aggiungiPrenotazioni(trascorsa);
@@ -433,7 +434,7 @@ public class IntegrazioneGestoriTest {
         posta.fallisciPer(ROSSI);
 
         EsitoInvio esito = gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE,
-                DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00"));
+                DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00")).invia();
 
         assertFalse(esito.completo());
         assertEquals(Arrays.asList(ROSSI), esito.getNonRaggiunti());
@@ -465,7 +466,7 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testGuastoDelDepositoLasciaTuttoInvariato() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         Prenotazione salvata = prenotazioniDi(rossi).get(0);
 
         depositoPrenotazioni.falliscaAlProssimo();
@@ -561,11 +562,11 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testEliminaDocenteConPrenotazioni() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.ESAME, "Basi di Dati",
-                DatiDiProva.futuro(6, "14:00", "16:00"));
+                DatiDiProva.futuro(6, "14:00", "16:00")).invia();
         gestorePrenotazioni.inserisci(magna, bianchi, TipoAttivita.ESAME, "Fisica I",
-                DatiDiProva.futuro(7, "09:00", "11:00"));
+                DatiDiProva.futuro(7, "09:00", "11:00")).invia();
         List<Prenotazione> trascorsa = Collections.singletonList(DatiDiProva.prenotazione(
                 magna, rossi, DatiDiProva.passato(2, "09:00", "11:00")));
         archivio.aggiungiPrenotazioni(trascorsa);
@@ -575,7 +576,7 @@ public class IntegrazioneGestoriTest {
         assertEquals(3, gestoreDocenti.prenotazioniDi(rossi).size());
         assertThrows(OperazioneNonConsentitaException.class, () -> gestoreDocenti.elimina(rossi));
 
-        EsitoInvio esito = gestorePrenotazioni.eliminaTutteDi(rossi);
+        EsitoInvio esito = gestorePrenotazioni.eliminaTutteDi(rossi).invia();
         gestoreDocenti.elimina(rossi);
 
         List<Messaggio> nuove = posta.getInviati().subList(giaInviate, posta.getInviati().size());
@@ -613,11 +614,11 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testNuovaStrumentazione() throws Exception {
         gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(12, "09:00", "11:00"));
+                DatiDiProva.futuro(12, "09:00", "11:00")).invia();
         gestorePrenotazioni.inserisci(laboratorio, bianchi, TipoAttivita.ESAME, "Fisica I",
-                DatiDiProva.futuro(6, "09:00", "11:00"));
+                DatiDiProva.futuro(6, "09:00", "11:00")).invia();
         int giaInviate = posta.getInviati().size();
 
         EsitoModificaAula esito = gestoreAule.modifica(laboratorio, "Laboratorio di Informatica", "E1", 1,
@@ -648,15 +649,15 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testCancellazioneAulaInDuePassaggi() throws Exception {
         gestorePrenotazioni.inserisci(laboratorio, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         gestorePrenotazioni.inserisci(laboratorio, bianchi, TipoAttivita.ESAME, "Fisica I",
-                DatiDiProva.futuro(6, "14:00", "16:00"));
+                DatiDiProva.futuro(6, "14:00", "16:00")).invia();
         int inviatePrima = posta.getInviati().size();
 
         assertEquals(2, gestoreAule.prenotazioniDi(laboratorio).size());
         assertThrows(OperazioneNonConsentitaException.class, () -> gestoreAule.elimina(laboratorio));
 
-        EsitoInvio esito = gestorePrenotazioni.eliminaTutteDi(laboratorio);
+        EsitoInvio esito = gestorePrenotazioni.eliminaTutteDi(laboratorio).invia();
         assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
         assertEquals(inviatePrima + 2, posta.getInviati().size());
         assertTrue(posta.getInviati().get(inviatePrima).getCorpo().contains("Aula Cancellata"));
@@ -674,12 +675,12 @@ public class IntegrazioneGestoriTest {
     @Test
     public void testCicloIndisponibilitaTemporanea() throws Exception {
         gestorePrenotazioni.inserisci(magna, rossi, TipoAttivita.LEZIONE, DENOMINAZIONE,
-                DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         int inviatePrima = posta.getInviati().size();
 
         LocalDate inizio = DatiDiProva.OGGI.plusDays(4);
         LocalDate fine = DatiDiProva.OGGI.plusDays(7);
-        EsitoInvio esitoImposta = gestoreAule.impostaIndisponibilita(magna, inizio, fine);
+        EsitoInvio esitoImposta = gestoreAule.impostaIndisponibilita(magna, inizio, fine).invia();
         assertEquals(Collections.singletonList(ROSSI), esitoImposta.getRaggiunti());
         assertEquals(1, archivio.prenotazioniDi(magna).size());
         assertTrue(posta.getInviati().get(inviatePrima).getCorpo()
@@ -691,7 +692,7 @@ public class IntegrazioneGestoriTest {
                 magna, bianchi, TipoAttivita.ESAME, "Fisica", DatiDiProva.futuro(6, "09:00", "11:00")));
 
         LocalDate fineProlungata = DatiDiProva.OGGI.plusDays(9);
-        EsitoInvio esitoProlunga = gestoreAule.impostaIndisponibilita(magna, inizio, fineProlungata);
+        EsitoInvio esitoProlunga = gestoreAule.impostaIndisponibilita(magna, inizio, fineProlungata).invia();
         assertEquals(Collections.singletonList(ROSSI), esitoProlunga.getRaggiunti());
         assertEquals(new PeriodoIndisponibilita(inizio, fineProlungata), magna.getIndisponibilita().get());
         assertTrue(posta.getInviati().get(inviatePrima + 1).getCorpo()
@@ -702,10 +703,10 @@ public class IntegrazioneGestoriTest {
         ServizioNotifiche notificheDopo = new ServizioNotifiche(posta, new CompositoreMessaggi(), dopoScadenza);
         GestoreAule gestoreDopo = new GestoreAule(archivio, gestoreAule.getEdifici(), depositoAule,
                 notificheDopo, dopoScadenza);
-        Map<Aula, EsitoInvio> ripristinate = gestoreDopo.verificaScadenzeIndisponibilita();
+        Map<Aula, InvioPreparato> ripristinate = gestoreDopo.verificaScadenzeIndisponibilita();
         assertEquals(1, ripristinate.size());
         assertFalse(magna.getIndisponibilita().isPresent());
-        assertEquals(Collections.singletonList(ROSSI), ripristinate.get(magna).getRaggiunti());
+        assertEquals(Collections.singletonList(ROSSI), ripristinate.get(magna).invia().getRaggiunti());
         assertTrue(posta.getInviati().get(inviatePrima + 2).getCorpo()
                 .contains("tornata nuovamente disponibile"));
         assertDepositiAllineati();

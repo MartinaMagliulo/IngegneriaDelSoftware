@@ -39,7 +39,9 @@ INSERT INTO aula (codice, nome, edificio, piano, capienza) VALUES
     ('E2-010', 'Laboratorio di Informatica 1',   'E2',  0,  60),
     ('E2-011', 'Laboratorio di Informatica 2',   'E2',  0,  48),
     ('E2-104', 'Laboratorio di Elettronica',     'E2',  1,  30),
-    ('E2-S01', 'Aula Studio',                    'E2', -1,  24);
+    ('E2-S01', 'Aula Studio',                    'E2', -1,  24),
+    ('E0-001', 'Aula E1',                        'E',   0,  90),
+    ('E0-102', 'Aula E2',                        'E',   1,  60);
 
 -- Dotazioni (nomi dei valori dell'enumerazione Dotazione)
 INSERT INTO aula_dotazione (aula_codice, dotazione) VALUES
@@ -51,7 +53,9 @@ INSERT INTO aula_dotazione (aula_codice, dotazione) VALUES
     ('E2-001', 'PROIETTORE'), ('E2-001', 'IMPIANTO_AUDIO'),
     ('E2-010', 'COMPUTER'), ('E2-010', 'PROIETTORE'), ('E2-010', 'PRESE_ELETTRICHE'),
     ('E2-011', 'COMPUTER'), ('E2-011', 'PRESE_ELETTRICHE'),
-    ('E2-104', 'COMPUTER'), ('E2-104', 'PRESE_ELETTRICHE'), ('E2-104', 'LAVAGNA_INTERATTIVA');
+    ('E2-104', 'COMPUTER'), ('E2-104', 'PRESE_ELETTRICHE'), ('E2-104', 'LAVAGNA_INTERATTIVA'),
+    ('E0-001', 'PROIETTORE'), ('E0-001', 'IMPIANTO_AUDIO'),
+    ('E0-102', 'PROIETTORE'), ('E0-102', 'LAVAGNA_INTERATTIVA');
 
 -- Docenti (email, nome, cognome)
 INSERT INTO docente (email, nome, cognome) VALUES
@@ -80,13 +84,14 @@ INSERT INTO docente (email, nome, cognome) VALUES
     ('francesca.russo@unisa.it',     'Francesca',  'Russo'),
     ('giuseppe.santoro@unisa.it',    'Giuseppe',   'Santoro');
 
--- Due serie settimanali: terminano il venerdì della settimana 4, quindi
+-- Tre serie settimanali: terminano il venerdì della settimana 4, quindi
 -- ognuna ha quattro occorrenze (una per settimana).
 WITH base AS (SELECT date_trunc('week', CURRENT_DATE)::date AS lunedi)
 INSERT INTO serie (id, data_termine)
 SELECT v.id::uuid, base.lunedi + 7 * 4 + 4
 FROM base, (VALUES
     ('a1000000-0000-4000-8000-000000000001'),
+    ('a1000000-0000-4000-8000-000000000002'),
     ('a1000000-0000-4000-8000-000000000003')
 ) AS v(id);
 
@@ -102,6 +107,11 @@ FROM base, (VALUES
     ('b1000000-0000-4000-8000-000000000002', 'E1-001', 'mario.rossi@unisa.it',       'LEZIONE',   'Ingegneria del Software',                           2, 0, '09:00', '11:00', 'a1000000-0000-4000-8000-000000000001'),
     ('b1000000-0000-4000-8000-000000000003', 'E1-001', 'mario.rossi@unisa.it',       'LEZIONE',   'Ingegneria del Software',                           3, 0, '09:00', '11:00', 'a1000000-0000-4000-8000-000000000001'),
     ('b1000000-0000-4000-8000-000000000004', 'E1-001', 'mario.rossi@unisa.it',       'LEZIONE',   'Ingegneria del Software',                           4, 0, '09:00', '11:00', 'a1000000-0000-4000-8000-000000000001'),
+    -- Serie 2: Architettura degli elaboratori (edificio E), ogni martedì
+    ('b1000000-0000-4000-8000-000000000005', 'E0-001', 'marco.colombo@unisa.it',     'LEZIONE',   'Architettura degli elaboratori',                    1, 1, '11:00', '13:00', 'a1000000-0000-4000-8000-000000000002'),
+    ('b1000000-0000-4000-8000-000000000006', 'E0-001', 'marco.colombo@unisa.it',     'LEZIONE',   'Architettura degli elaboratori',                    2, 1, '11:00', '13:00', 'a1000000-0000-4000-8000-000000000002'),
+    ('b1000000-0000-4000-8000-000000000007', 'E0-001', 'marco.colombo@unisa.it',     'LEZIONE',   'Architettura degli elaboratori',                    3, 1, '11:00', '13:00', 'a1000000-0000-4000-8000-000000000002'),
+    ('b1000000-0000-4000-8000-000000000008', 'E0-001', 'marco.colombo@unisa.it',     'LEZIONE',   'Architettura degli elaboratori',                    4, 1, '11:00', '13:00', 'a1000000-0000-4000-8000-000000000002'),
     -- Serie 3: Basi di dati, ogni mercoledì
     ('b1000000-0000-4000-8000-000000000009', 'E2-010', 'giulia.esposito@unisa.it',   'LEZIONE',   'Basi di dati',                                      1, 2, '14:00', '16:00', 'a1000000-0000-4000-8000-000000000003'),
     ('b1000000-0000-4000-8000-000000000010', 'E2-010', 'giulia.esposito@unisa.it',   'LEZIONE',   'Basi di dati',                                      2, 2, '14:00', '16:00', 'a1000000-0000-4000-8000-000000000003'),
@@ -135,7 +145,11 @@ FROM base, (VALUES
     ('b1000000-0000-4000-8000-000000000039', 'E1-102', 'stefano.ferrara@unisa.it',   'ESAME',     'Esame di Calcolo numerico',                         4, 2, '09:00', '12:00', NULL),
     ('b1000000-0000-4000-8000-000000000041', 'E1-002', 'federica.mancini@unisa.it',  'ALTRO',     'Tutorato di Laboratorio di programmazione',         4, 3, '15:00', '17:00', NULL),
     ('b1000000-0000-4000-8000-000000000042', 'E2-104', 'alessandro.marino@unisa.it', 'LEZIONE',   'Analisi matematica II - esercitazione',             4, 4, '09:00', '11:00', NULL),
-    ('b1000000-0000-4000-8000-000000000043', 'E1-001', 'silvia.moretti@unisa.it',    'LEZIONE',   'Reti di calcolatori',                               4, 4, '11:00', '13:00', NULL)
+    ('b1000000-0000-4000-8000-000000000043', 'E1-001', 'silvia.moretti@unisa.it',    'LEZIONE',   'Reti di calcolatori',                               4, 4, '11:00', '13:00', NULL),
+    -- Prenotazioni singole nell'edificio E
+    ('b1000000-0000-4000-8000-000000000044', 'E0-102', 'giovanni.ricci@unisa.it',    'LEZIONE',   'Ingegneria del Software II',                        1, 2, '10:00', '12:00', NULL),
+    ('b1000000-0000-4000-8000-000000000045', 'E0-001', 'paolo.bianchi@unisa.it',     'SEMINARIO', 'Seminario: cloud e sistemi distribuiti',            2, 3, '15:00', '17:00', NULL),
+    ('b1000000-0000-4000-8000-000000000046', 'E0-102', 'giovanni.ricci@unisa.it',    'ESAME',     'Esame di Architettura degli elaboratori',           3, 4, '14:00', '17:00', NULL)
 ) AS v(id, aula, docente, tipo, denominazione, settimana, giorno, inizio, fine, serie);
 
 COMMIT;

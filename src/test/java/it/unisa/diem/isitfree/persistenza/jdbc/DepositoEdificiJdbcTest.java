@@ -83,13 +83,13 @@ public class DepositoEdificiJdbcTest {
      * @par Input
      * database appena preparato.
      * @par Oracle
-     * E (3 piani dallo 0), E1 (4 piani dal -1), E2 (3 piani dal -1), in quest'ordine.
+     * E (2 piani dallo 0), E1 (4 piani dal -1), E2 (3 piani dal -1), in quest'ordine.
      */
     @Test
     public void testEdificiPredefiniti() throws PersistenzaException {
         List<Edificio> edifici = deposito.caricaTutti();
         assertEquals(Arrays.asList("E", "E1", "E2"), codici(edifici));
-        assertEquals(3, edifici.get(0).getNumeroPiani());
+        assertEquals(2, edifici.get(0).getNumeroPiani());
         assertEquals(0, edifici.get(0).getPianoMinimo());
         assertEquals(4, edifici.get(1).getNumeroPiani());
         assertEquals(-1, edifici.get(1).getPianoMinimo());

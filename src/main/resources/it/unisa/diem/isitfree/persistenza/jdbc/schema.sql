@@ -36,11 +36,11 @@ CREATE TABLE IF NOT EXISTS edificio (
     CONSTRAINT edificio_numero_piani_positivo CHECK (numero_piani > 0)
 );
 
--- Elenco degli edifici del dipartimento: E ha 3 piani (0, 1, 2), E1 ne ha 4
+-- Elenco degli edifici del dipartimento: E ha 2 piani (0, 1), E1 ne ha 4
 -- (-1, 0, 1, 2), E2 ne ha 3 (-1, 0, 1). Le righe sono inserite al primo
 -- avvio; quelle già presenti non sono toccate (ON CONFLICT DO NOTHING).
 INSERT INTO edificio (codice, numero_piani, piano_minimo) VALUES
-    ('E',  3,  0),
+    ('E',  2,  0),
     ('E1', 4, -1),
     ('E2', 3, -1)
 ON CONFLICT (codice) DO NOTHING;

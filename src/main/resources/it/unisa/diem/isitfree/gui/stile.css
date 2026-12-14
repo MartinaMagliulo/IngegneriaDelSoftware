@@ -2425,3 +2425,12 @@
     -fx-font-family: "Segoe UI Semibold";
     -fx-text-fill: #B54708;
 }
+
+.badge-indisponibile-calendario {
+    -fx-padding: 0 4 0 4;
+    -fx-font-size: 9.5px;
+}
+
+.blocco-prenotazione.in-timeout {
+    -fx-opacity: 0.85;
+}

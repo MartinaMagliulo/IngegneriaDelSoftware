@@ -10,6 +10,7 @@ package it.unisa.diem.isitfree.gui;
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
 import it.unisa.diem.isitfree.dominio.Intervallo;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.Settimana;
@@ -1247,9 +1248,21 @@ public class CalendarioController {
 
         Label primo = new Label(perAula ? p.getDenominazione() : p.getAula().getCodice());
         primo.getStyleClass().add("testo-blocco-aula");
+        Label badgeTimeout = badgeTimeout(p, true);
+        javafx.scene.Node intestazioneBlocco = primo;
+        if (badgeTimeout != null) {
+            primo.setMinWidth(0);
+            HBox riga = new HBox(4, primo, badgeTimeout);
+            riga.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(primo, Priority.ALWAYS);
+            intestazioneBlocco = riga;
+        }
         Label orario = new Label(Dialoghi.orario(intervallo));
         orario.getStyleClass().add("testo-blocco-ora");
-        VBox blocco = new VBox(primo);
+        VBox blocco = new VBox(intestazioneBlocco);
+        if (badgeTimeout != null) {
+            blocco.getStyleClass().add("in-timeout");
+        }
         if (perAula) {
             blocco.getChildren().add(orario);
             if (altezza >= ALTEZZA_BLOCCO_CON_DOCENTE) {
@@ -1530,6 +1543,10 @@ public class CalendarioController {
         tipo.setMinWidth(Region.USE_PREF_SIZE);
         HBox testa = new HBox(SPAZIO_RIGA, tipo);
         testa.setAlignment(Pos.CENTER_LEFT);
+        Label badgeTimeout = badgeTimeout(p, false);
+        if (badgeTimeout != null) {
+            testa.getChildren().add(badgeTimeout);
+        }
         if (p.getSerie().isPresent()) {
             Label serie = new Label(SERIE_SETTIMANALE,
                     Dialoghi.icona(Dialoghi.ICONA_SERIE, "icona-14", "tratto-grigio"));
@@ -1718,6 +1735,30 @@ public class CalendarioController {
      * @param[in] p Prenotazione.
      * @return Data e orario, aula, docente, tipo e denominazione, su più righe.
      */
+    /**
+     * @brief Crea il badge "In timeout" se l'aula della prenotazione è indisponibile nella sua data.
+     *
+     * @param[in] p Prenotazione da verificare.
+     * @param[in] compatto `true` per il formato ridotto dentro i blocchi del calendario.
+     * @return Il badge configurato, oppure `null` se l'aula è disponibile.
+     */
+    private static Label badgeTimeout(Prenotazione p, boolean compatto) {
+        if (!p.getAula().isIndisponibileIn(p.getIntervallo().getData())) {
+            return null;
+        }
+        PeriodoIndisponibilita periodo = p.getAula().getIndisponibilita().get();
+        Label badge = new Label("In timeout");
+        badge.getStyleClass().add("badge-indisponibile");
+        if (compatto) {
+            badge.getStyleClass().add("badge-indisponibile-calendario");
+        }
+        badge.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip.install(badge, new Tooltip(String.format(
+                "Aula non disponibile tra %s e %s: prenotazione non cancellata (in timeout).",
+                Formati.data(periodo.getDataInizio()), Formati.data(periodo.getDataFine()))));
+        return badge;
+    }
+
     private static String descrizione(Prenotazione p) {
         Intervallo intervallo = p.getIntervallo();
         List<String> righe = new ArrayList<>();
@@ -1727,6 +1768,11 @@ public class CalendarioController {
                 p.getAula().getCodice() + PUNTO + p.getAula().getNome(),
                 p.getDocente().getCognome() + SPAZIO + p.getDocente().getNome(),
                 p.getTipo().getEtichetta() + PUNTO + p.getDenominazione());
+        if (p.getAula().isIndisponibileIn(intervallo.getData())) {
+            PeriodoIndisponibilita periodo = p.getAula().getIndisponibilita().get();
+            righe.add(String.format("In timeout (aula non disponibile %s – %s)",
+                    Formati.data(periodo.getDataInizio()), Formati.data(periodo.getDataFine())));
+        }
         return String.join("\n", righe);
     }
 }

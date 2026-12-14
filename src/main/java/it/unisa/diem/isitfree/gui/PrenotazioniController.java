@@ -2,8 +2,8 @@
  * @file PrenotazioniController.java
  * @brief Definisce la classe PrenotazioniController.
  * @author Martina Magliulo
- * @date 11 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -16,7 +16,7 @@ import it.unisa.diem.isitfree.dominio.Intervallo;
 import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
 import java.util.function.Function;
 import javafx.animation.Animation;
 import javafx.animation.Interpolator;
@@ -462,10 +461,9 @@ public class PrenotazioniController {
      * Per una prenotazione singola chiede conferma (IU4.1). Per
      * un'occorrenza di una serie chiede se cancellare solo quella o anche le
      * successive (IU4.2) e chiama il metodo corrispondente del gestore.
-     * Mostra poi l'esito dell'invio delle e-mail e aggiorna la vista.
-     *
-     * La cancellazione invia e-mail: è eseguita in sottofondo con
-     * l'indicatore "Invio e-mail in corso…".
+     * Aggiorna poi la vista e fa partire in sottofondo le e-mail di
+     * cancellazione, il cui esito compare in basso a destra senza bloccare
+     * l'Operatore.
      *
      * @see Dialoghi#ambitoCancellazione()
      * @see GestorePrenotazioni#elimina(Prenotazione)
@@ -491,27 +489,29 @@ public class PrenotazioniController {
             }
             conSuccessive = false;
         }
-        Callable<EsitoInvio> operazione = conSuccessive
-                ? () -> gestore.eliminaConSuccessive(prenotazione)
-                : () -> gestore.elimina(prenotazione);
-        Dialoghi.inSottofondo(operazione, esito -> {
-            String descrizione = descrivi(prenotazione);
-            if (conSuccessive) {
-                Dialoghi.avviso(PRENOTAZIONI_ELIMINATE, descrizione + E_SUCCESSIVE);
-            } else {
-                Dialoghi.avviso(PRENOTAZIONE_ELIMINATA, descrizione + ".");
-            }
+        InvioPreparato invio;
+        try {
+            invio = conSuccessive
+                    ? gestore.eliminaConSuccessive(prenotazione)
+                    : gestore.elimina(prenotazione);
+        } catch (PersistenzaException e) {
+            Dialoghi.errore(e.getMessage());
             aggiornaElenco();
-            notificaCambiamento();
-            Dialoghi.esitoInvio(esito);
-        }, causa -> {
-            if (causa instanceof PersistenzaException) {
-                Dialoghi.errore(causa.getMessage());
-            } else {
-                Dialoghi.erroreImprevisto(causa);
-            }
+            return;
+        } catch (RuntimeException e) {
+            Dialoghi.erroreImprevisto(e);
             aggiornaElenco();
-        });
+            return;
+        }
+        String descrizione = descrivi(prenotazione);
+        if (conSuccessive) {
+            Dialoghi.avviso(PRENOTAZIONI_ELIMINATE, descrizione + E_SUCCESSIVE);
+        } else {
+            Dialoghi.avviso(PRENOTAZIONE_ELIMINATA, descrizione + ".");
+        }
+        aggiornaElenco();
+        notificaCambiamento();
+        Dialoghi.inviaInSottofondo(invio);
     }
 
     /**

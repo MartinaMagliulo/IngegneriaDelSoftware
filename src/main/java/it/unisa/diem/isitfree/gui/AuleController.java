@@ -3,7 +3,7 @@
  * @brief Definisce la classe AuleController.
  * @author Martina Magliulo
  * @date 14 dicembre 2026
- * @version 1.2
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.gui;
 
@@ -13,7 +13,7 @@ import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
@@ -606,34 +606,36 @@ public class AuleController {
                 PULSANTE_ELIMINA_PRENOTAZIONI)) {
             return;
         }
-        Dialoghi.inSottofondo(() -> gestorePrenotazioni.eliminaTutteDi(aula),
-            esito -> dopoEliminazionePrenotazioni(aula, esito),
-            causa -> {
-                if (causa instanceof PersistenzaException) {
-                    Dialoghi.errore(ERRORE_PRENOTAZIONI, causa.getMessage());
-                } else {
-                    Dialoghi.erroreImprevisto(causa);
-                }
-                aggiornaElenco();
-                notificaCambiamento();
-            });
+        InvioPreparato invio;
+        try {
+            invio = gestorePrenotazioni.eliminaTutteDi(aula);
+        } catch (PersistenzaException e) {
+            Dialoghi.errore(ERRORE_PRENOTAZIONI, e.getMessage());
+            aggiornaElenco();
+            notificaCambiamento();
+            return;
+        } catch (RuntimeException e) {
+            Dialoghi.erroreImprevisto(e);
+            aggiornaElenco();
+            notificaCambiamento();
+            return;
+        }
+        dopoEliminazionePrenotazioni(aula, invio);
     }
 
     /**
-     * @brief Aggiorna i contatori, mostra l'esito delle e-mail e apre la conferma di eliminazione dell'aula.
+     * @brief Aggiorna i contatori, fa partire le e-mail in sottofondo e apre la conferma di eliminazione dell'aula.
      *
      * @param[in] aula Aula da eliminare, ormai senza prenotazioni.
-     * @param[in] esito Esito delle e-mail di cancellazione con causa «Aula Cancellata».
+     * @param[in] invio E-mail di cancellazione con causa «Aula Cancellata».
      */
-    private void dopoEliminazionePrenotazioni(final Aula aula, final EsitoInvio esito) {
+    private void dopoEliminazionePrenotazioni(final Aula aula, InvioPreparato invio) {
         aggiornaElenco();
         notificaCambiamento();
         Dialoghi.avviso(PRENOTAZIONI_ELIMINATE,
                 String.format(PRENOTAZIONI_RIMOSSE, aula.getCodice()));
-        Platform.runLater(() -> {
-            Dialoghi.esitoInvio(esito);
-            confermaEdEliminaAula(aula);
-        });
+        Dialoghi.inviaInSottofondo(invio);
+        Platform.runLater(() -> confermaEdEliminaAula(aula));
     }
 
     /**

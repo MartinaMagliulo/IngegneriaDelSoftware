@@ -3,14 +3,14 @@
  * @brief Definisce la classe ModuloIndisponibilitaController.
  * @author Federica Salerno
  * @date 14 dicembre 2026
- * @version 1.0
+ * @version 1.1
  */
 package it.unisa.diem.isitfree.gui;
 
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.OperazioneNonConsentitaException;
@@ -20,7 +20,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.DatePicker;
@@ -42,8 +41,9 @@ import javafx.stage.Stage;
  * - rendere nuovamente disponibile l'aula prima della scadenza, inviando
  *   automaticamente l'e-mail di ritorno alla disponibilità (FI1.28, FI6.20).
  *
- * Le operazioni che inviano e-mail sono eseguite in sottofondo con
- * Dialoghi#inSottofondo.
+ * Il periodo è salvato subito; le e-mail ai docenti partono poi in
+ * sottofondo con Dialoghi#inviaInSottofondo(InvioPreparato), senza bloccare
+ * l'Operatore.
  *
  * @see GestoreAule#impostaIndisponibilita(Aula, LocalDate, LocalDate)
  * @see GestoreAule#rendiDisponibile(Aula)
@@ -205,7 +205,7 @@ public class ModuloIndisponibilitaController {
     }
 
     /**
-     * @brief Salva o aggiorna il periodo di indisponibilità e invia automaticamente le e-mail.
+     * @brief Salva o aggiorna il periodo di indisponibilità e invia automaticamente le e-mail in sottofondo.
      */
     @FXML
     public void onConferma() {
@@ -219,39 +219,43 @@ public class ModuloIndisponibilitaController {
             mostraErrori(errori);
             return;
         }
-        final Aula aula = aulaCorrente;
-        Dialoghi.inSottofondo(() -> gestore.impostaIndisponibilita(aula, inizio, fine),
-            esito -> dopoImpostazione(aula, inizio, fine, esito),
-            causa -> {
-                if (causa instanceof DatiNonValidiException) {
-                    mostraErrori(((DatiNonValidiException) causa).getErrori());
-                } else if (causa instanceof PersistenzaException) {
-                    mostraErroreSalvataggio(causa.getMessage());
-                } else {
-                    Dialoghi.erroreImprevisto(causa);
-                }
-            });
+        Aula aula = aulaCorrente;
+        InvioPreparato invio;
+        try {
+            invio = gestore.impostaIndisponibilita(aula, inizio, fine);
+        } catch (DatiNonValidiException e) {
+            mostraErrori(e.getErrori());
+            return;
+        } catch (PersistenzaException e) {
+            mostraErroreSalvataggio(e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            Dialoghi.erroreImprevisto(e);
+            return;
+        }
+        dopoImpostazione(aula, inizio, fine, invio);
     }
 
     /**
-     * @brief Ripristina anticipatamente la disponibilità dell'aula e invia automaticamente le e-mail.
+     * @brief Ripristina anticipatamente la disponibilità dell'aula e invia automaticamente le e-mail in sottofondo.
      */
     @FXML
     public void onRendiDisponibile() {
         if (gestore == null || aulaCorrente == null) {
             return;
         }
-        final Aula aula = aulaCorrente;
-        Dialoghi.inSottofondo(() -> gestore.rendiDisponibile(aula),
-            esito -> dopoRipristino(aula, esito),
-            causa -> {
-                if (causa instanceof OperazioneNonConsentitaException
-                        || causa instanceof PersistenzaException) {
-                    mostraErroreSalvataggio(causa.getMessage());
-                } else {
-                    Dialoghi.erroreImprevisto(causa);
-                }
-            });
+        Aula aula = aulaCorrente;
+        InvioPreparato invio;
+        try {
+            invio = gestore.rendiDisponibile(aula);
+        } catch (OperazioneNonConsentitaException | PersistenzaException e) {
+            mostraErroreSalvataggio(e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            Dialoghi.erroreImprevisto(e);
+            return;
+        }
+        dopoRipristino(aula, invio);
     }
 
     /**
@@ -264,18 +268,18 @@ public class ModuloIndisponibilitaController {
 
     // ------------------------------------------------------------ parti private
 
-    private void dopoImpostazione(Aula aula, LocalDate inizio, LocalDate fine, EsitoInvio esito) {
+    private void dopoImpostazione(Aula aula, LocalDate inizio, LocalDate fine, InvioPreparato invio) {
         chiudi(true);
         Dialoghi.avviso(TITOLO_IMPOSTATA, String.format(TESTO_IMPOSTATA,
                 aula.getCodice(), Formati.data(inizio), Formati.data(fine)));
-        Platform.runLater(() -> Dialoghi.esitoInvio(esito));
+        Dialoghi.inviaInSottofondo(invio);
     }
 
-    private void dopoRipristino(Aula aula, EsitoInvio esito) {
+    private void dopoRipristino(Aula aula, InvioPreparato invio) {
         chiudi(true);
         Dialoghi.avviso(TITOLO_DISPONIBILE,
                 String.format(TESTO_DISPONIBILE, aula.getCodice(), aula.getNome()));
-        Platform.runLater(() -> Dialoghi.esitoInvio(esito));
+        Dialoghi.inviaInSottofondo(invio);
     }
 
     private void chiudi(boolean salvato) {

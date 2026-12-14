@@ -2,8 +2,8 @@
  * @file AnteprimaSchermate.java
  * @brief Definisce la classe AnteprimaSchermate, che salva le anteprime PNG delle schermate.
  * @author Martina Magliulo
- * @date 13 dicembre 2026
- * @version 1.2
+ * @date 14 dicembre 2026
+ * @version 1.3
  */
 package it.unisa.diem.isitfree.anteprima;
 
@@ -81,7 +81,6 @@ import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
@@ -624,12 +623,11 @@ public final class AnteprimaSchermate {
             salvaModale("29-ambito-cancellazione");
         });
         passo("30-invio-in-corso", () -> {
-            fx(() -> {
-                Region scheda = invocaStatico(Dialoghi.class, "schedaIndicatore");
-                Stage indicatore = invocaStatico(Dialoghi.class, "creaModale", scheda, (Runnable) () -> { });
-                indicatore.show();
-            });
-            salvaModale("30-invio-in-corso");
+            fx(() -> invocaStatico(Dialoghi.class, "avvisoInvioInCorso",
+                    Collections.singletonList("mario.rossi" + DOMINIO)));
+            pausa();
+            salva("30-invio-in-corso");
+            fx(AnteprimaSchermate::togliAvvisi);
         });
     }
 
@@ -675,8 +673,10 @@ public final class AnteprimaSchermate {
             apri(prenotazioni()::onElimina);
             salvaModale("33-elimina-prenotazione", false);
             fx(() -> ((Button) modaleInCima().getScene().getRoot().lookup(PULSANTE_DISTRUTTIVO)).fire());
+            // l'esito arriva in un avviso in basso a destra, dopo l'invio in sottofondo
             pausa();
-            salvaModale("34-esito-invio-parziale");
+            pausa();
+            salva("34-esito-invio-parziale");
             fx(AnteprimaSchermate::togliAvvisi);
         });
         passo("35-prenotazione-aggiunta", () -> {

@@ -3,7 +3,7 @@
  * @brief Definisce la classe ServizioNotifiche.
  * @author Daniele Iannone
  * @date 14 dicembre 2026
- * @version 1.4
+ * @version 1.5
  **/
 package it.unisa.diem.isitfree.notifiche;
 
@@ -30,9 +30,16 @@ import java.util.Map;
  * di posta reale.
  *
  * I gestori chiamano questi metodi solo dopo aver salvato l'operazione
- * (FI6.11). Nessun metodo solleva eccezioni per un invio non riuscito:
- * l'errore di {@link ServizioPosta} è intercettato e l'indirizzo è registrato tra i
- * non raggiunti del {@link EsitoInvio} restituito (FI6.12, FI6.13). Un indirizzo che
+ * (FI6.11). I metodi `notifica...` decidono i destinatari e fanno comporre i
+ * messaggi, ma non li consegnano: restituiscono un {@link InvioPreparato}, che
+ * il gestore passa all'interfaccia grafica. La consegna, che può durare
+ * alcuni secondi per messaggio (NF18), avviene quando l'interfaccia chiama
+ * InvioPreparato#invia(), su un thread separato; nel frattempo l'Operatore
+ * può continuare a lavorare.
+ *
+ * Nessun invio solleva eccezioni se non riesce: l'errore di
+ * {@link ServizioPosta} è intercettato e l'indirizzo è registrato tra i non
+ * raggiunti del {@link EsitoInvio} (FI6.12, FI6.13). Un indirizzo che
  * fallisce non impedisce l'invio agli altri.
  *
  * Il momento attuale è letto da un orologio (`java.time.Clock`) ricevuto nel
@@ -40,6 +47,7 @@ import java.util.Map;
  *
  * @see ServizioPosta
  * @see CompositoreMessaggi
+ * @see InvioPreparato
  * @see EsitoInvio
  * @see AvvisoStrumentazione
  */
@@ -72,9 +80,9 @@ public class ServizioNotifiche {
     }
 
     /**
-     * @brief Invia la conferma di una nuova prenotazione o di una nuova serie (FI6.1, FI6.2).
+     * @brief Prepara la conferma di una nuova prenotazione o di una nuova serie (FI6.1, FI6.2).
      *
-     * Invia una sola e-mail al docente responsabile, anche quando la lista
+     * Prepara una sola e-mail al docente responsabile, anche quando la lista
      * contiene tutte le occorrenze di una serie.
      *
      * @pre `prenotazioni != null`, la lista non è vuota.
@@ -84,20 +92,19 @@ public class ServizioNotifiche {
      * @param[in] prenotazioni Prenotazione appena registrata, oppure tutte le
      *                         occorrenze della serie appena registrata, nell'ordine
      *                         previsto per la composizione del messaggio.
-     * @return Esito dell'invio, con l'indirizzo del docente tra i raggiunti oppure tra
-     *         i non raggiunti.
+     * @return L'invio da eseguire, con un solo messaggio indirizzato al docente.
      * @see CompositoreMessaggi#confermaInserimento(List<Prenotazione>)
-     * @see EsitoInvio
+     * @see InvioPreparato
      */
-    public EsitoInvio notificaInserimento(List<Prenotazione> prenotazioni) {
-        return invia(Collections.singletonList(compositore.confermaInserimento(prenotazioni)));
+    public InvioPreparato notificaInserimento(List<Prenotazione> prenotazioni) {
+        return prepara(Collections.singletonList(compositore.confermaInserimento(prenotazioni)));
     }
 
     /**
-     * @brief Invia le e-mail dovute dopo la modifica di una prenotazione (FI6.3, FI6.4).
+     * @brief Prepara le e-mail dovute dopo la modifica di una prenotazione (FI6.3, FI6.4).
      *
-     * Invia al docente responsabile attuale i dati aggiornati. Se la modifica
-     * ha cambiato il docente, invia anche al docente precedente un'e-mail che
+     * Scrive al docente responsabile attuale i dati aggiornati. Se la modifica
+     * ha cambiato il docente, scrive anche al docente precedente un'e-mail che
      * lo informa che la prenotazione non gli è più assegnata.
      *
      * @pre `prenotazione != null && docentePrecedente != null`.
@@ -110,75 +117,77 @@ public class ServizioNotifiche {
      * @param[in] docentePrecedente Docente responsabile prima della modifica;
      *                              coincide con quello attuale se la modifica
      *                              non ha cambiato il docente.
-     * @return L'esito, con un indirizzo se il docente non è cambiato e due
-     *         indirizzi se è cambiato: prima quello del docente attuale, poi
-     *         quello del docente precedente.
+     * @return L'invio da eseguire, con un messaggio se il docente non è
+     *         cambiato e due se è cambiato: prima quello al docente attuale,
+     *         poi quello al docente precedente.
      * @see CompositoreMessaggi#aggiornamento(Prenotazione)
      * @see CompositoreMessaggi#riassegnazione(Prenotazione, Docente)
-     * @see EsitoInvio
+     * @see InvioPreparato
      */
-    public EsitoInvio notificaModifica(Prenotazione prenotazione, Docente docentePrecedente) {
+    public InvioPreparato notificaModifica(Prenotazione prenotazione, Docente docentePrecedente) {
         List<Messaggio> messaggi = new ArrayList<>();
         messaggi.add(compositore.aggiornamento(prenotazione));
         if (!prenotazione.getDocente().equals(docentePrecedente)) {
             messaggi.add(compositore.riassegnazione(prenotazione, docentePrecedente));
         }
-        return invia(messaggi);
+        return prepara(messaggi);
     }
 
     /**
-     * @brief Invia le e-mail dovute dopo la cancellazione di una o più prenotazioni (FI6.5, FI6.6).
+     * @brief Prepara le e-mail dovute dopo la cancellazione di una o più prenotazioni (FI6.5, FI6.6).
      *
      * Le prenotazioni già iniziate o passate al momento attuale sono escluse
      * (FI6.7). Le altre sono raggruppate per docente: ogni docente coinvolto
      * riceve una sola e-mail con le proprie prenotazioni cancellate, in ordine
-     * di data e ora di inizio. Le e-mail sono inviate nell'ordine dei docenti
-     * (per cognome e nome).
+     * di data e ora di inizio. Le e-mail saranno inviate nell'ordine dei
+     * docenti (per cognome e nome).
      *
      * @pre `prenotazioni != null`; la cancellazione è già salvata.
      * @post Le prenotazioni non sono modificate.
      *
      * @param[in] prenotazioni Prenotazioni cancellate: una sola, oppure più
      *                         occorrenze di una serie.
-     * @return L'esito, con un indirizzo per ogni docente coinvolto; esito
-     *         vuoto se tutte le prenotazioni erano già iniziate o passate.
+     * @return L'invio da eseguire, con un messaggio per ogni docente
+     *         coinvolto; vuoto se tutte le prenotazioni erano già iniziate o
+     *         passate.
      * @see CompositoreMessaggi#cancellazione(Docente, List<Prenotazione>)
-     * @see EsitoInvio
+     * @see InvioPreparato
      */
-    public EsitoInvio notificaCancellazione(List<Prenotazione> prenotazioni) {
+    public InvioPreparato notificaCancellazione(List<Prenotazione> prenotazioni) {
         Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
         List<Messaggio> messaggi = new ArrayList<>();
         for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
             messaggi.add(compositore.cancellazione(voce.getKey(), voce.getValue()));
         }
-        return invia(messaggi);
+        return prepara(messaggi);
     }
 
     /**
-     * @brief Invia le e-mail dovute dopo la cancellazione delle prenotazioni di un'aula da eliminare (UC3, FI6.18).
+     * @brief Prepara le e-mail dovute dopo la cancellazione delle prenotazioni di un'aula da eliminare (UC3, FI6.18).
      *
-     * Esclude le prenotazioni già iniziate o passate (FI6.7) e invia una sola
-     * e-mail per docente con causa «Aula Cancellata».
+     * Esclude le prenotazioni già iniziate o passate (FI6.7) e prepara una
+     * sola e-mail per docente con causa «Aula Cancellata».
      *
      * @pre `prenotazioni != null`; la cancellazione è già salvata.
      * @post Le prenotazioni non sono modificate.
      *
      * @param[in] prenotazioni Prenotazioni cancellate dell'aula.
-     * @return L'esito, con un indirizzo per ogni docente coinvolto; esito
-     *         vuoto se tutte le prenotazioni erano già iniziate o passate.
+     * @return L'invio da eseguire, con un messaggio per ogni docente
+     *         coinvolto; vuoto se tutte le prenotazioni erano già iniziate o
+     *         passate.
      * @see CompositoreMessaggi#cancellazioneAula(Docente, List)
      */
-    public EsitoInvio notificaCancellazioneAula(List<Prenotazione> prenotazioni) {
+    public InvioPreparato notificaCancellazioneAula(List<Prenotazione> prenotazioni) {
         Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
         List<Messaggio> messaggi = new ArrayList<>();
         for (Map.Entry<Docente, List<Prenotazione>> voce : perDocente.entrySet()) {
             messaggi.add(compositore.cancellazioneAula(voce.getKey(), voce.getValue()));
         }
-        return invia(messaggi);
+        return prepara(messaggi);
     }
 
     /**
-     * @brief Invia automaticamente l'avviso di indisponibilità temporanea ai docenti con prenotazioni future nell'aula (FI6.19).
+     * @brief Prepara l'avviso automatico di indisponibilità temporanea ai docenti con prenotazioni future nell'aula (FI6.19).
      *
      * Usato sia all'impostazione iniziale del periodo sia quando il periodo
      * viene modificato (es. prolungato). Ogni docente con almeno una
@@ -189,10 +198,10 @@ public class ServizioNotifiche {
      * @param[in] aula Aula resa non disponibile.
      * @param[in] periodo Periodo di indisponibilità impostato o aggiornato.
      * @param[in] prenotazioni Prenotazioni associate all'aula.
-     * @return Esito degli invii; vuoto se non ci sono prenotazioni future.
+     * @return L'invio da eseguire; vuoto se non ci sono prenotazioni future.
      * @see CompositoreMessaggi#indisponibilitaAula(Aula, PeriodoIndisponibilita, Docente, List)
      */
-    public EsitoInvio notificaIndisponibilitaAula(Aula aula, PeriodoIndisponibilita periodo,
+    public InvioPreparato notificaIndisponibilitaAula(Aula aula, PeriodoIndisponibilita periodo,
             List<Prenotazione> prenotazioni) {
         Map<Docente, List<Prenotazione>> perDocente = futurePerDocente(prenotazioni);
         List<Messaggio> messaggi = new ArrayList<>();
@@ -200,16 +209,16 @@ public class ServizioNotifiche {
             messaggi.add(compositore.indisponibilitaAula(
                     aula, periodo, voce.getKey(), voce.getValue()));
         }
-        return invia(messaggi);
+        return prepara(messaggi);
     }
 
     /**
-     * @brief Invia automaticamente l'avviso di ritorno alla disponibilità dell'aula (FI6.20).
+     * @brief Prepara l'avviso automatico di ritorno alla disponibilità dell'aula (FI6.20).
      *
      * Usato sia allo scadere automatico del periodo sia in caso di ripristino
      * anticipato manuale. Coinvolge i docenti che hanno prenotazioni non ancora
      * iniziate nell'aula oppure prenotazioni che ricadevano nel periodo appena
-     * concluso, inviando una sola e-mail per docente.
+     * concluso, con una sola e-mail per docente.
      *
      * @pre `aula != null && periodoTerminato != null && prenotazioni != null`;
      *      il ripristino della disponibilità è già salvato.
@@ -217,10 +226,10 @@ public class ServizioNotifiche {
      * @param[in] aula Aula tornata disponibile.
      * @param[in] periodoTerminato Periodo di indisponibilità concluso.
      * @param[in] prenotazioni Prenotazioni associate all'aula.
-     * @return Esito degli invii; vuoto se nessun docente è coinvolto.
+     * @return L'invio da eseguire; vuoto se nessun docente è coinvolto.
      * @see CompositoreMessaggi#aulaDisponibile(Aula, PeriodoIndisponibilita, Docente, List)
      */
-    public EsitoInvio notificaAulaDisponibile(Aula aula, PeriodoIndisponibilita periodoTerminato,
+    public InvioPreparato notificaAulaDisponibile(Aula aula, PeriodoIndisponibilita periodoTerminato,
             List<Prenotazione> prenotazioni) {
         LocalDateTime adesso = LocalDateTime.now(orologio);
         List<Prenotazione> coinvolte = new ArrayList<>();
@@ -236,7 +245,7 @@ public class ServizioNotifiche {
             messaggi.add(compositore.aulaDisponibile(
                     aula, periodoTerminato, voce.getKey(), voce.getValue()));
         }
-        return invia(messaggi);
+        return prepara(messaggi);
     }
 
     /**
@@ -292,6 +301,10 @@ public class ServizioNotifiche {
      * e-mail con le dotazioni rimosse o aggiunte (in base a `avviso.getTipo()`)
      * e le proprie prenotazioni future nell'aula.
      *
+     * A differenza dei metodi `notifica...`, consegna subito i messaggi: non
+     * segue un salvataggio, quindi l'interfaccia grafica esegue l'intera
+     * chiamata su un thread separato.
+     *
      * @pre `avviso != null`; la modifica dell'aula è già salvata.
      * @post L'avviso ricevuto non viene modificato.
      *
@@ -312,41 +325,24 @@ public class ServizioNotifiche {
                     ? compositore.nuovaStrumentazione(avviso, docente)
                     : compositore.perditaStrumentazione(avviso, docente));
         }
-        return invia(messaggi);
+        return prepara(messaggi).invia();
     }
 
     /**
-     * @brief Invia i messaggi uno alla volta e registra l'esito di ciascuno.
+     * @brief Raccoglie i messaggi composti in un invio da eseguire.
      *
-     * È la parte comune a tutte le notifiche. Se un invio non riesce,
-     * l'indirizzo è registrato tra i non raggiunti e si prosegue con i
-     * messaggi successivi.
+     * È la parte comune a tutte le notifiche: la consegna, con la
+     * registrazione dell'esito di ciascun messaggio, è in InvioPreparato#invia().
      *
      * @pre `messaggi != null`
      * @pre I destinatari dei messaggi sono tutti distinti.
-     * @post Viene registrato nell'esito un risultato per ciascun messaggio
-     *       ricevuto, senza interrompere l'elaborazione in caso di invio
-     *       non riuscito.
      *
      * @param[in] messaggi Messaggi da inviare; può essere vuota.
-     * @return L'esito con un destinatario tra i raggiunti e i non
-     *         raggiunti per ogni messaggio elaborato; vuoto se la
-     *         lista ricevuta non contiene messaggi.
-     * @see ServizioPosta#invia(Messaggio)
-     * @see EsitoInvio#registraInviato(String)
-     * @see EsitoInvio#registraNonRaggiunto(String)
+     * @return L'invio con i messaggi ricevuti, nello stesso ordine; vuoto se
+     *         la lista non contiene messaggi.
+     * @see InvioPreparato#invia()
      */
-    private EsitoInvio invia(List<Messaggio> messaggi) {
-        EsitoInvio esito = new EsitoInvio();
-        for (Messaggio messaggio : messaggi) {
-            try {
-                posta.invia(messaggio);
-                esito.registraInviato(messaggio.getDestinatario());
-            } catch (InvioNonRiuscitoException e) {
-                // l'operazione è già salvata: l'errore diventa un dato dell'esito (FI6.12)
-                esito.registraNonRaggiunto(messaggio.getDestinatario());
-            }
-        }
-        return esito;
+    private InvioPreparato prepara(List<Messaggio> messaggi) {
+        return new InvioPreparato(posta, messaggi);
     }
 }

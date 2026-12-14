@@ -3,7 +3,7 @@
  * @brief Definisce la classe GestorePrenotazioni.
  * @author Daniele Iannone
  * @date 14 dicembre 2026
- * @version 1.3
+ * @version 1.4
 **/
 package it.unisa.diem.isitfree.servizi;
 
@@ -19,7 +19,7 @@ import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.dominio.Serie;
 import it.unisa.diem.isitfree.dominio.Settimana;
 import it.unisa.diem.isitfree.dominio.TipoAttivita;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.notifiche.ServizioNotifiche;
 import it.unisa.diem.isitfree.persistenza.DepositoPrenotazioni;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
@@ -47,13 +47,16 @@ import java.util.UUID;
  *    nessun conflitto);
  * -# salva nel deposito, in un'unica transazione;
  * -# aggiorna l'archivio in memoria, solo se il salvataggio è riuscito (FI5.6);
- * -# chiede a ServizioNotifiche di inviare le e-mail e ne restituisce l'esito
- *    (FI6.11).
+ * -# chiede a ServizioNotifiche di preparare le e-mail e restituisce
+ *    l'InvioPreparato (FI6.11).
  *
  * Di conseguenza, se un metodo solleva un'eccezione, l'archivio in memoria e
- * quello permanente sono rimasti com'erano e nessuna e-mail è stata inviata.
- * Un invio non riuscito non è un'eccezione: l'operazione resta valida e
- * l'esito restituito elenca gli indirizzi non raggiunti (FI6.12, FI6.13).
+ * quello permanente sono rimasti com'erano e nessuna e-mail è stata preparata.
+ * Il gestore non consegna le e-mail: le consegna chi chiama, con
+ * InvioPreparato#invia(), così l'interfaccia grafica può farlo su un thread
+ * separato senza bloccare l'Operatore (NF18). Un invio non riuscito non è
+ * un'eccezione: l'operazione resta valida e l'esito dell'invio elenca gli
+ * indirizzi non raggiunti (FI6.12, FI6.13).
  *
  * Gli errori sui dati sono segnalati tutti insieme, in una sola
  * DatiNonValidiException: campi obbligatori mancanti, intervallo già iniziato
@@ -250,17 +253,17 @@ public class GestorePrenotazioni {
      *
      * @pre `intervallo != null`
      * @post Se il metodo termina normalmente, la nuova prenotazione è salvata
-     *       nel deposito ed è presente nell'archivio, e al docente è stata
-     *       inviata, o si è tentato di inviare, l'e-mail di conferma (FI6.1).
+     *       nel deposito ed è presente nell'archivio, e l'e-mail di conferma
+     *       al docente è pronta da inviare (FI6.1).
      * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
-     *       cambiati e nessuna e-mail è stata inviata.
+     *       cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in] aula Aula da prenotare.
      * @param[in] docente Docente responsabile.
      * @param[in] tipo Tipo di attività.
      * @param[in] denominazione Denominazione dell'attività.
      * @param[in] intervallo Data e fascia oraria.
-     * @return L'esito dell'invio dell'e-mail di conferma.
+     * @return L'e-mail di conferma da inviare.
      * @throws DatiNonValidiException se un campo obbligatorio manca (FI3.16)
      *         oppure l'intervallo inizia prima del momento attuale (FI3.13).
      * @throws ConflittoException se l'aula (FI3.10) o il docente (FI3.11)
@@ -270,7 +273,7 @@ public class GestorePrenotazioni {
      * @see Archivio#conflittiCon(Prenotazione)
      * @see ServizioNotifiche#notificaInserimento(List<Prenotazione>)
      */
-    public EsitoInvio inserisci(Aula aula, Docente docente, TipoAttivita tipo,
+    public InvioPreparato inserisci(Aula aula, Docente docente, TipoAttivita tipo,
             String denominazione, Intervallo intervallo)
             throws DatiNonValidiException, ConflittoException, PersistenzaException {
         Map<String, String> errori = new LinkedHashMap<>();
@@ -292,10 +295,10 @@ public class GestorePrenotazioni {
      * @pre `intervallo != null`
      * @post Se il metodo termina normalmente, tutte le occorrenze sono salvate
      *       nel deposito e presenti nell'archivio, collegate alla stessa
-     *       serie, e al docente è stata inviata, o si è tentato di inviare,
-     *       una sola e-mail con tutte le date (FI6.2).
+     *       serie, ed è pronta da inviare al docente una sola e-mail con
+     *       tutte le date (FI6.2).
      * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
-     *       cambiati e nessuna e-mail è stata inviata.
+     *       cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in] aula Aula da prenotare.
      * @param[in] docente Docente responsabile.
@@ -303,7 +306,7 @@ public class GestorePrenotazioni {
      * @param[in] denominazione Denominazione dell'attività.
      * @param[in] intervallo Data della prima occorrenza e fascia oraria comune.
      * @param[in] dataTermine Data di termine della ricorrenza.
-     * @return L'esito dell'invio dell'e-mail di conferma.
+     * @return L'e-mail di conferma da inviare.
      * @throws DatiNonValidiException se un campo obbligatorio manca, compresa
      *         la data di termine (FI3.16), se la data di termine precede la
      *         data iniziale (FI3.9; campo riportato: `dataTermine`) oppure se
@@ -318,7 +321,7 @@ public class GestorePrenotazioni {
      * @see Intervallo#conData(LocalDate)
      * @see ServizioNotifiche#notificaInserimento(List<Prenotazione>)
      */
-    public EsitoInvio inserisciSerie(Aula aula, Docente docente, TipoAttivita tipo,
+    public InvioPreparato inserisciSerie(Aula aula, Docente docente, TipoAttivita tipo,
             String denominazione, Intervallo intervallo, LocalDate dataTermine)
             throws DatiNonValidiException, ConflittoException, PersistenzaException {
         Map<String, String> errori = new LinkedHashMap<>();
@@ -378,11 +381,11 @@ public class GestorePrenotazioni {
      * @pre `intervallo != null`.
      * @post Se il metodo termina normalmente, `prenotazione` è lo stesso
      *       oggetto di prima, contiene i nuovi dati e la modifica è salvata
-     *       nel deposito; al docente responsabile è stata inviata, o si è
-     *       tentato di inviare, l'e-mail con i dati aggiornati (FI6.3) e, se
-     *       il docente è cambiato, anche l'e-mail al docente precedente (FI6.4).
+     *       nel deposito; è pronta da inviare l'e-mail con i dati aggiornati
+     *       al docente responsabile (FI6.3) e, se il docente è cambiato,
+     *       anche l'e-mail al docente precedente (FI6.4).
      * @post Se il metodo solleva un'eccezione, `prenotazione`, archivio e
-     *       deposito non sono cambiati e nessuna e-mail è stata inviata.
+     *       deposito non sono cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in,out] prenotazione Prenotazione da modificare.
      * @param[in] aula Nuova aula.
@@ -390,7 +393,7 @@ public class GestorePrenotazioni {
      * @param[in] tipo Nuovo tipo di attività.
      * @param[in] denominazione Nuova denominazione.
      * @param[in] intervallo Nuova data e fascia oraria.
-     * @return L'esito dell'invio delle e-mail.
+     * @return Le e-mail da inviare.
      * @throws OperazioneNonConsentitaException se la prenotazione è già
      *         iniziata o passata (FI4.11).
      * @throws DatiNonValidiException se un campo obbligatorio manca (FI3.16)
@@ -404,7 +407,7 @@ public class GestorePrenotazioni {
      * @see DepositoPrenotazioni#aggiorna(Prenotazione)
      * @see ServizioNotifiche#notificaModifica(Prenotazione, Docente)
      */
-    public EsitoInvio modifica(Prenotazione prenotazione, Aula aula, Docente docente,
+    public InvioPreparato modifica(Prenotazione prenotazione, Aula aula, Docente docente,
             TipoAttivita tipo, String denominazione, Intervallo intervallo)
             throws OperazioneNonConsentitaException, DatiNonValidiException, ConflittoException,
             PersistenzaException {
@@ -436,19 +439,19 @@ public class GestorePrenotazioni {
      * @pre `prenotazione != null`
      * @pre Prenotazione presente nell'archivio.
      * @post Se il metodo termina normalmente, la prenotazione non è più né
-     *       nell'archivio né nel deposito; al docente è stata inviata, o si è
-     *       tentato di inviare, l'e-mail di cancellazione (FI6.5), a meno che
-     *       la prenotazione fosse già iniziata o passata (FI6.7).
+     *       nell'archivio né nel deposito ed è pronta da inviare al docente
+     *       l'e-mail di cancellazione (FI6.5), a meno che la prenotazione
+     *       fosse già iniziata o passata (FI6.7).
      * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
-     *       cambiati e nessuna e-mail è stata inviata.
+     *       cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in] prenotazione Prenotazione da cancellare.
-     * @return L'esito dell'invio; è vuoto se nessuna e-mail era dovuta.
+     * @return Le e-mail da inviare; l'invio è vuoto se nessuna e-mail è dovuta.
      * @throws PersistenzaException se la cancellazione non riesce (FI5.6, FI5.8).
      * @see #eliminaConSuccessive(Prenotazione)
      * @see ServizioNotifiche#notificaCancellazione(List<Prenotazione>)
      */
-    public EsitoInvio elimina(Prenotazione prenotazione) throws PersistenzaException {
+    public InvioPreparato elimina(Prenotazione prenotazione) throws PersistenzaException {
         return rimuovi(Collections.singletonList(prenotazione));
     }
 
@@ -464,22 +467,21 @@ public class GestorePrenotazioni {
      * @pre `prenotazione != null`
      * @pre Prenotazione presente nell'archivio.
      * @post Se il metodo termina normalmente, nessuna delle occorrenze
-     *       selezionate è più nell'archivio o nel deposito; ogni docente
-     *       coinvolto ha ricevuto, o si è tentato di inviargli, una sola
-     *       e-mail con le proprie date cancellate non ancora trascorse
-     *       (FI6.6, FI6.7).
+     *       selezionate è più nell'archivio o nel deposito; per ogni docente
+     *       coinvolto è pronta da inviare una sola e-mail con le proprie
+     *       date cancellate non ancora trascorse (FI6.6, FI6.7).
      * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
-     *       cambiati e nessuna e-mail è stata inviata.
+     *       cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in] prenotazione Prima occorrenza da cancellare.
-     * @return L'esito dell'invio; è vuoto se nessuna e-mail era dovuta.
+     * @return Le e-mail da inviare; l'invio è vuoto se nessuna e-mail è dovuta.
      * @throws PersistenzaException se la cancellazione non riesce; in questo
      *         caso nessuna occorrenza è stata cancellata (NF9).
      * @see #elimina(Prenotazione)
      * @see Prenotazione#getSerie()
      * @see ServizioNotifiche#notificaCancellazione(List<Prenotazione>)
      */
-    public EsitoInvio eliminaConSuccessive(Prenotazione prenotazione)
+    public InvioPreparato eliminaConSuccessive(Prenotazione prenotazione)
             throws PersistenzaException {
         Optional<Serie> serie = prenotazione.getSerie();
         if (!serie.isPresent()) {
@@ -503,17 +505,17 @@ public class GestorePrenotazioni {
      * dopo questa chiamata il docente non ha più prenotazioni e
      * GestoreDocenti#elimina(Docente) può eliminarlo (FI2.6). Le
      * prenotazioni sono cancellate dal deposito in un'unica transazione
-     * (NF9); il docente riceve una sola e-mail con le prenotazioni non ancora
-     * iniziate che sono state cancellate (FI6.6, FI6.7, FI6.17).
+     * (NF9); al docente è preparata una sola e-mail con le prenotazioni non
+     * ancora iniziate che sono state cancellate (FI6.6, FI6.7, FI6.17).
      *
      * @pre `docente != null`
      * @post Se il metodo termina normalmente, nessuna prenotazione
      *       dell'archivio o del deposito ha `docente` come responsabile.
      * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
-     *       cambiati e nessuna e-mail è stata inviata.
+     *       cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in] docente Docente di cui cancellare le prenotazioni.
-     * @return L'esito dell'invio; è vuoto se il docente non aveva
+     * @return Le e-mail da inviare; l'invio è vuoto se il docente non aveva
      *         prenotazioni o se erano tutte già iniziate o passate.
      * @throws PersistenzaException se la cancellazione non riesce; in questo
      *         caso nessuna prenotazione è stata cancellata (FI5.6, FI5.8).
@@ -521,10 +523,10 @@ public class GestorePrenotazioni {
      * @see GestoreDocenti#elimina(Docente)
      * @see ServizioNotifiche#notificaCancellazione(List<Prenotazione>)
      */
-    public EsitoInvio eliminaTutteDi(Docente docente) throws PersistenzaException {
+    public InvioPreparato eliminaTutteDi(Docente docente) throws PersistenzaException {
         List<Prenotazione> daEliminare = new ArrayList<>(archivio.prenotazioniDi(docente));
         if (daEliminare.isEmpty()) {
-            return new EsitoInvio();
+            return InvioPreparato.vuoto();
         }
         return rimuovi(daEliminare);
     }
@@ -535,29 +537,29 @@ public class GestorePrenotazioni {
      * È il primo passo dell'eliminazione di un'aula con prenotazioni: dopo
      * questa chiamata l'aula non ha più prenotazioni e GestoreAule#elimina(Aula)
      * può eliminarla (FI1.6). Le prenotazioni sono cancellate dal deposito in
-     * un'unica transazione (NF9); ogni docente con prenotazioni non ancora
-     * iniziate nell'aula riceve una sola e-mail che indica la causa della
+     * un'unica transazione (NF9); a ogni docente con prenotazioni non ancora
+     * iniziate nell'aula è preparata una sola e-mail che indica la causa della
      * cancellazione come «Aula Cancellata» (FI6.18).
      *
      * @pre `aula != null`
      * @post Se il metodo termina normalmente, nessuna prenotazione
      *       dell'archivio o del deposito riferisce `aula`.
      * @post Se il metodo solleva un'eccezione, archivio e deposito non sono
-     *       cambiati e nessuna e-mail è stata inviata.
+     *       cambiati e nessuna e-mail è stata preparata.
      *
      * @param[in] aula Aula di cui cancellare le prenotazioni.
-     * @return L'esito dell'invio; è vuoto se l'aula non aveva prenotazioni o
-     *         se erano tutte già iniziate o passate.
+     * @return Le e-mail da inviare; l'invio è vuoto se l'aula non aveva
+     *         prenotazioni o se erano tutte già iniziate o passate.
      * @throws PersistenzaException se la cancellazione non riesce; in questo
      *         caso nessuna prenotazione è stata cancellata (FI5.6, FI5.8).
      * @see Archivio#prenotazioniDi(Aula)
      * @see GestoreAule#elimina(Aula)
      * @see ServizioNotifiche#notificaCancellazioneAula(List)
      */
-    public EsitoInvio eliminaTutteDi(Aula aula) throws PersistenzaException {
+    public InvioPreparato eliminaTutteDi(Aula aula) throws PersistenzaException {
         List<Prenotazione> daEliminare = new ArrayList<>(archivio.prenotazioniDi(aula));
         if (daEliminare.isEmpty()) {
-            return new EsitoInvio();
+            return InvioPreparato.vuoto();
         }
         deposito.elimina(daEliminare);
         archivio.rimuoviPrenotazioni(daEliminare);
@@ -679,7 +681,7 @@ public class GestorePrenotazioni {
      *
      * Raccoglie i conflitti di tutte le prenotazioni prima di salvare
      * qualcosa; se non ce ne sono salva nel deposito, aggiorna l'archivio e
-     * chiede l'invio di una sola e-mail di conferma.
+     * fa preparare una sola e-mail di conferma.
      *
      * @pre `nuove != null` e la lista non è vuota.
      * @pre Le prenotazioni hanno tutte lo stesso docente.
@@ -687,7 +689,7 @@ public class GestorePrenotazioni {
      *
      * @param[in] nuove Prenotazioni candidate: una per una prenotazione
      *                  singola, tutte le occorrenze per una serie.
-     * @return L'esito dell'invio dell'e-mail di conferma.
+     * @return L'e-mail di conferma da inviare.
      * @throws ConflittoException se almeno una prenotazione è in conflitto
      *         con quelle dell'archivio; l'eccezione riporta tutti i
      *         conflitti, senza ripetizioni, ordinati per data e ora di inizio.
@@ -695,7 +697,7 @@ public class GestorePrenotazioni {
      * @see Archivio#aggiungiPrenotazioni(List<Prenotazione>)
      * @see DepositoPrenotazioni#inserisci(List<Prenotazione>)
      */
-    private EsitoInvio registra(List<Prenotazione> nuove)
+    private InvioPreparato registra(List<Prenotazione> nuove)
             throws ConflittoException, PersistenzaException {
         Set<Prenotazione> conflitti = new TreeSet<>();
         for (Prenotazione nuova : nuove) {
@@ -713,19 +715,19 @@ public class GestorePrenotazioni {
      * @brief Cancella una o più prenotazioni: parte comune a elimina() ed eliminaConSuccessive().
      *
      * Elimina dal deposito in un'unica transazione, aggiorna l'archivio e
-     * chiede l'invio delle e-mail di cancellazione.
+     * fa preparare le e-mail di cancellazione.
      *
      * @pre `daEliminare != null` e la lista non è vuota.
      * @pre Tutte le prenotazioni sono presenti nell'archivio.
      * @post Tutte le prenotazioni sono cancellate, oppure nessuna.
      *
      * @param[in] daEliminare Prenotazioni da cancellare.
-     * @return L'esito dell'invio delle e-mail di cancellazione.
+     * @return Le e-mail di cancellazione da inviare.
      * @throws PersistenzaException se la cancellazione non riesce.
      * @see Archivio#rimuoviPrenotazioni(List<Prenotazione>)
      * @see DepositoPrenotazioni#elimina(List<Prenotazione>)
      */
-    private EsitoInvio rimuovi(List<Prenotazione> daEliminare) throws PersistenzaException {
+    private InvioPreparato rimuovi(List<Prenotazione> daEliminare) throws PersistenzaException {
         deposito.elimina(daEliminare);
         archivio.rimuoviPrenotazioni(daEliminare);
         return notifiche.notificaCancellazione(daEliminare);

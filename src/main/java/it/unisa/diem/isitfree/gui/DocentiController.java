@@ -2,15 +2,15 @@
  * @file DocentiController.java
  * @brief Definisce la classe DocentiController.
  * @author Martina Magliulo
- * @date 13 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.gui;
 
 import it.unisa.diem.isitfree.dominio.CriteriDocenti;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
-import it.unisa.diem.isitfree.notifiche.EsitoInvio;
+import it.unisa.diem.isitfree.notifiche.InvioPreparato;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
@@ -450,34 +450,36 @@ public class DocentiController {
                 PULSANTE_ELIMINA_PRENOTAZIONI)) {
             return;
         }
-        Dialoghi.inSottofondo(() -> gestorePrenotazioni.eliminaTutteDi(docente),
-            esito -> dopoEliminazionePrenotazioni(docente, esito),
-            causa -> {
-                if (causa instanceof PersistenzaException) {
-                    Dialoghi.errore(ERRORE_PRENOTAZIONI, causa.getMessage());
-                } else {
-                    Dialoghi.erroreImprevisto(causa);
-                }
-                aggiornaElenco();
-                notificaCambiamento();
-            });
+        InvioPreparato invio;
+        try {
+            invio = gestorePrenotazioni.eliminaTutteDi(docente);
+        } catch (PersistenzaException e) {
+            Dialoghi.errore(ERRORE_PRENOTAZIONI, e.getMessage());
+            aggiornaElenco();
+            notificaCambiamento();
+            return;
+        } catch (RuntimeException e) {
+            Dialoghi.erroreImprevisto(e);
+            aggiornaElenco();
+            notificaCambiamento();
+            return;
+        }
+        dopoEliminazionePrenotazioni(docente, invio);
     }
 
     /**
-     * @brief Aggiorna i contatori, mostra l'esito dell'e-mail e apre la conferma di eliminazione del docente.
+     * @brief Aggiorna i contatori, fa partire l'e-mail in sottofondo e apre la conferma di eliminazione del docente.
      *
      * @param[in] docente Docente da eliminare, ormai senza prenotazioni.
-     * @param[in] esito Esito dell'e-mail di cancellazione inviata al docente.
+     * @param[in] invio E-mail di cancellazione da inviare al docente.
      */
-    private void dopoEliminazionePrenotazioni(final Docente docente, final EsitoInvio esito) {
+    private void dopoEliminazionePrenotazioni(final Docente docente, InvioPreparato invio) {
         aggiornaElenco();
         notificaCambiamento();
         Dialoghi.avviso(PRENOTAZIONI_ELIMINATE,
                 String.format(PRENOTAZIONI_RIMOSSE, nomeCompleto(docente)));
-        Platform.runLater(() -> {
-            Dialoghi.esitoInvio(esito);
-            confermaEdEliminaDocente(docente);
-        });
+        Dialoghi.inviaInSottofondo(invio);
+        Platform.runLater(() -> confermaEdEliminaDocente(docente));
     }
 
     /**

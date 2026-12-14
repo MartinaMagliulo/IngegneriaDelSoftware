@@ -334,7 +334,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testInserisci() throws Exception {
         EsitoInvio esito = gestore.inserisci(seminari, verdi, TipoAttivita.SEMINARIO,
-                "Sicurezza informatica", DatiDiProva.futuro(1, "14:00", "16:00"));
+                "Sicurezza informatica", DatiDiProva.futuro(1, "14:00", "16:00")).invia();
         List<Prenotazione> diVerdi = archivio.prenotazioniDi(verdi);
         assertEquals(1, diVerdi.size());
         Prenotazione nuova = diVerdi.get(0);
@@ -423,7 +423,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testInserisciInizioAdesso() throws Exception {
         gestore.inserisci(seminari, verdi, TipoAttivita.LEZIONE, "Fisica",
-                DatiDiProva.oggi("09:00", "10:00"));
+                DatiDiProva.oggi("09:00", "10:00")).invia();
         assertEquals(1, archivio.prenotazioniDi(seminari).size());
     }
 
@@ -481,7 +481,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testInserisciContigua() throws Exception {
         gestore.inserisci(magna, verdi, TipoAttivita.LEZIONE, "Fisica",
-                DatiDiProva.futuro(5, "11:00", "13:00"));
+                DatiDiProva.futuro(5, "11:00", "13:00")).invia();
         assertEquals(2, archivio.prenotazioniDi(magna).size());
     }
 
@@ -521,7 +521,7 @@ public class GestorePrenotazioniTest {
     public void testInserisciInvioNonRiuscito() throws Exception {
         posta.fallisciPer(verdi.getEmail());
         EsitoInvio esito = gestore.inserisci(seminari, verdi, TipoAttivita.LEZIONE, "Fisica",
-                DatiDiProva.futuro(1, "14:00", "16:00"));
+                DatiDiProva.futuro(1, "14:00", "16:00")).invia();
         assertEquals(3, archivio.getPrenotazioni().size());
         assertEquals(3, deposito.numeroSalvate());
         assertEquals(Collections.singletonList(verdi.getEmail()), esito.getNonRaggiunti());
@@ -547,7 +547,7 @@ public class GestorePrenotazioniTest {
     public void testInserisciSerie() throws Exception {
         LocalDate termine = DatiDiProva.OGGI.plusDays(20);
         EsitoInvio esito = gestore.inserisciSerie(laboratorio, verdi, TipoAttivita.LEZIONE,
-                "Fisica", DatiDiProva.futuro(6, "11:00", "13:00"), termine);
+                "Fisica", DatiDiProva.futuro(6, "11:00", "13:00"), termine).invia();
         List<Prenotazione> occorrenze = archivio.prenotazioniDi(verdi);
         assertEquals(3, occorrenze.size());
         Serie serie = occorrenze.get(0).getSerie().get();
@@ -578,7 +578,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testInserisciSerieTermineUgualeAllaData() throws Exception {
         gestore.inserisciSerie(laboratorio, verdi, TipoAttivita.LEZIONE, "Fisica",
-                DatiDiProva.futuro(6, "11:00", "13:00"), DatiDiProva.OGGI.plusDays(6));
+                DatiDiProva.futuro(6, "11:00", "13:00"), DatiDiProva.OGGI.plusDays(6)).invia();
         List<Prenotazione> occorrenze = archivio.prenotazioniDi(verdi);
         assertEquals(1, occorrenze.size());
         assertTrue(occorrenze.get(0).inSerie());
@@ -777,7 +777,7 @@ public class GestorePrenotazioniTest {
     public void testModifica() throws Exception {
         Intervallo nuovo = DatiDiProva.futuro(5, "10:00", "12:00");
         EsitoInvio esito = gestore.modifica(esistente, magna, rossi, TipoAttivita.LEZIONE,
-                "Ingegneria del Software 2", nuovo);
+                "Ingegneria del Software 2", nuovo).invia();
         assertSame(esistente, archivio.getPrenotazioni().get(1));
         assertEquals(nuovo, esistente.getIntervallo());
         assertEquals("Ingegneria del Software 2", esistente.getDenominazione());
@@ -851,7 +851,7 @@ public class GestorePrenotazioniTest {
                 DatiDiProva.oggi("09:00", "10:00"));
         aggiungi(Collections.singletonList(adesso));
         gestore.modifica(adesso, seminari, verdi, TipoAttivita.LEZIONE, "Fisica",
-                DatiDiProva.oggi("09:00", "11:00"));
+                DatiDiProva.oggi("09:00", "11:00")).invia();
         assertEquals(DatiDiProva.oggi("09:00", "11:00"), adesso.getIntervallo());
     }
 
@@ -936,7 +936,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testModificaCambioDocente() throws Exception {
         EsitoInvio esito = gestore.modifica(esistente, magna, bianchi, TipoAttivita.LEZIONE,
-                DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         assertSame(bianchi, esistente.getDocente());
         assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), posta.getDestinatari());
         assertTrue(posta.getInviati().get(0).getOggetto().startsWith("Prenotazione modificata"));
@@ -961,7 +961,7 @@ public class GestorePrenotazioniTest {
     public void testModificaCambioDocenteInvioNonRiuscito() throws Exception {
         posta.fallisciPer(rossi.getEmail());
         EsitoInvio esito = gestore.modifica(esistente, magna, bianchi, TipoAttivita.LEZIONE,
-                DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00"));
+                DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(5, "09:00", "11:00")).invia();
         assertSame(bianchi, esistente.getDocente());
         assertEquals(bianchi, deposito.trova(esistente.getId()).get().getDocente());
         assertEquals(Collections.singletonList(bianchi.getEmail()), esito.getRaggiunti());
@@ -987,7 +987,7 @@ public class GestorePrenotazioniTest {
         Prenotazione seconda = occorrenze.get(1);
         Serie serie = seconda.getSerie().get();
         gestore.modifica(seconda, laboratorio, verdi, TipoAttivita.LEZIONE,
-                DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(14, "11:00", "13:00"));
+                DatiDiProva.DENOMINAZIONE, DatiDiProva.futuro(14, "11:00", "13:00")).invia();
         assertEquals(serie, seconda.getSerie().get());
         assertEquals(DatiDiProva.OGGI.plusDays(14), seconda.getIntervallo().getData());
         assertEquals(DatiDiProva.OGGI.plusDays(6), occorrenze.get(0).getIntervallo().getData());
@@ -1034,7 +1034,7 @@ public class GestorePrenotazioniTest {
      */
     @Test
     public void testElimina() throws PersistenzaException {
-        EsitoInvio esito = gestore.elimina(esistente);
+        EsitoInvio esito = gestore.elimina(esistente).invia();
         assertEquals(Collections.singletonList(passata), archivio.getPrenotazioni());
         assertFalse(deposito.contiene(esistente));
         Messaggio email = unicaEmail();
@@ -1057,7 +1057,7 @@ public class GestorePrenotazioniTest {
      */
     @Test
     public void testEliminaPassata() throws PersistenzaException {
-        EsitoInvio esito = gestore.elimina(passata);
+        EsitoInvio esito = gestore.elimina(passata).invia();
         assertEquals(Collections.singletonList(esistente), archivio.getPrenotazioni());
         assertFalse(deposito.contiene(passata));
         assertTrue(posta.getRicevuti().isEmpty());
@@ -1079,7 +1079,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testEliminaOccorrenza() throws PersistenzaException {
         List<Prenotazione> occorrenze = serieVerdi();
-        gestore.elimina(occorrenze.get(1));
+        gestore.elimina(occorrenze.get(1)).invia();
         assertEquals(Arrays.asList(occorrenze.get(0), occorrenze.get(2)),
                 archivio.prenotazioniDi(verdi));
         assertEquals(1, posta.getInviati().size());
@@ -1119,7 +1119,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testEliminaInvioNonRiuscito() throws PersistenzaException {
         posta.fallisciPer(rossi.getEmail());
-        EsitoInvio esito = gestore.elimina(esistente);
+        EsitoInvio esito = gestore.elimina(esistente).invia();
         assertFalse(deposito.contiene(esistente));
         assertEquals(Collections.singletonList(rossi.getEmail()), esito.getNonRaggiunti());
     }
@@ -1141,7 +1141,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testEliminaConSuccessive() throws PersistenzaException {
         List<Prenotazione> occorrenze = serieVerdi();
-        gestore.eliminaConSuccessive(occorrenze.get(1));
+        gestore.eliminaConSuccessive(occorrenze.get(1)).invia();
         assertEquals(Collections.singletonList(occorrenze.get(0)), archivio.prenotazioniDi(verdi));
         assertFalse(deposito.contiene(occorrenze.get(1)));
         assertFalse(deposito.contiene(occorrenze.get(2)));
@@ -1166,7 +1166,7 @@ public class GestorePrenotazioniTest {
     @Test
     public void testEliminaConSuccessiveDallaPrima() throws PersistenzaException {
         List<Prenotazione> occorrenze = serieVerdi();
-        gestore.eliminaConSuccessive(occorrenze.get(0));
+        gestore.eliminaConSuccessive(occorrenze.get(0)).invia();
         assertTrue(archivio.prenotazioniDi(verdi).isEmpty());
         assertEquals(2, deposito.numeroSalvate());
     }
@@ -1194,7 +1194,7 @@ public class GestorePrenotazioniTest {
         Prenotazione terza = DatiDiProva.prenotazione(laboratorio, bianchi, TipoAttivita.LEZIONE,
                 "Fisica", DatiDiProva.futuro(20, "14:00", "16:00"), serie);
         aggiungi(Arrays.asList(prima, seconda, terza));
-        EsitoInvio esito = gestore.eliminaConSuccessive(seconda);
+        EsitoInvio esito = gestore.eliminaConSuccessive(seconda).invia();
         assertEquals(Arrays.asList(passata, esistente, prima), archivio.getPrenotazioni());
         assertEquals(Arrays.asList(bianchi.getEmail(), verdi.getEmail()), posta.getDestinatari());
         assertEquals(Arrays.asList(bianchi.getEmail(), verdi.getEmail()), esito.getRaggiunti());
@@ -1213,7 +1213,7 @@ public class GestorePrenotazioniTest {
      */
     @Test
     public void testEliminaConSuccessiveNonInSerie() throws PersistenzaException {
-        gestore.eliminaConSuccessive(esistente);
+        gestore.eliminaConSuccessive(esistente).invia();
         assertEquals(Collections.singletonList(passata), archivio.getPrenotazioni());
         assertEquals(rossi.getEmail(), unicaEmail().getDestinatario());
     }
@@ -1236,7 +1236,7 @@ public class GestorePrenotazioniTest {
                 DatiDiProva.passato(2, "11:00", "13:00"), DatiDiProva.OGGI.plusDays(12));
         aggiungi(occorrenze);
         assertEquals(3, occorrenze.size());
-        gestore.eliminaConSuccessive(occorrenze.get(0));
+        gestore.eliminaConSuccessive(occorrenze.get(0)).invia();
         assertTrue(archivio.prenotazioniDi(verdi).isEmpty());
         String corpo = unicaEmail().getCorpo();
         assertFalse(corpo.contains("07/12/2026"));
@@ -1287,7 +1287,7 @@ public class GestorePrenotazioniTest {
         Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi, TipoAttivita.ESAME, "Fisica I",
                 DatiDiProva.futuro(6, "14:00", "16:00"), null);
         aggiungi(Collections.singletonList(futuraBianchi));
-        EsitoInvio esito = gestore.eliminaTutteDi(bianchi);
+        EsitoInvio esito = gestore.eliminaTutteDi(bianchi).invia();
         assertTrue(archivio.prenotazioniDi(bianchi).isEmpty());
         assertFalse(deposito.contiene(passata));
         assertFalse(deposito.contiene(futuraBianchi));
@@ -1304,18 +1304,18 @@ public class GestorePrenotazioniTest {
      *        prenotazioni (valori limite).
      *
      * @par Test items
-     * class GestorePrenotazioni: eliminaTutteDi; class EsitoInvio: getRaggiunti
+     * class GestorePrenotazioni: eliminaTutteDi; class InvioPreparato: isVuoto
      * @par Input
      * Bianchi (solo la prenotazione passata); poi Verdi (nessuna prenotazione).
      * @par Oracle
      * la prenotazione di Bianchi è cancellata senza e-mail; per Verdi il deposito non è
-     * chiamato; esiti vuoti.
+     * chiamato; invii vuoti.
      */
     @Test
     public void testEliminaTutteDiSenzaFuture() throws PersistenzaException {
-        assertTrue(gestore.eliminaTutteDi(bianchi).getRaggiunti().isEmpty());
+        assertTrue(gestore.eliminaTutteDi(bianchi).isVuoto());
         assertFalse(deposito.contiene(passata));
-        assertTrue(gestore.eliminaTutteDi(verdi).getRaggiunti().isEmpty());
+        assertTrue(gestore.eliminaTutteDi(verdi).isVuoto());
         assertEquals(1, deposito.getEliminazioni());
         assertTrue(posta.getRicevuti().isEmpty());
     }
@@ -1353,7 +1353,7 @@ public class GestorePrenotazioniTest {
                 "Basi di dati", DatiDiProva.futuro(7, "09:00", "11:00"), null);
         aggiungi(Arrays.asList(futuraBianchi, inLab));
 
-        EsitoInvio esito = gestore.eliminaTutteDi(magna);
+        EsitoInvio esito = gestore.eliminaTutteDi(magna).invia();
         assertTrue(archivio.prenotazioniDi(magna).isEmpty());
         assertEquals(Arrays.asList(passata, inLab), archivio.getPrenotazioni());
         assertFalse(deposito.contiene(esistente));
@@ -1372,9 +1372,9 @@ public class GestorePrenotazioniTest {
      */
     @Test
     public void testEliminaTutteDiAulaSenzaFuture() throws PersistenzaException {
-        assertTrue(gestore.eliminaTutteDi(laboratorio).getRaggiunti().isEmpty());
+        assertTrue(gestore.eliminaTutteDi(laboratorio).isVuoto());
         assertFalse(deposito.contiene(passata));
-        assertTrue(gestore.eliminaTutteDi(laboratorio).getRaggiunti().isEmpty());
+        assertTrue(gestore.eliminaTutteDi(laboratorio).isVuoto());
         assertEquals(1, deposito.getEliminazioni());
         assertTrue(posta.getRicevuti().isEmpty());
     }

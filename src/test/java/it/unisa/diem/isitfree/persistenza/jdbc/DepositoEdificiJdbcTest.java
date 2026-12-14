@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
  *
  * Richiede il database di prova (DatabaseDiProva): senza, i test sono saltati.
  * La tabella `edificio` non è svuotata tra un test e l'altro, perché schema.sql
- * la riempie con gli edifici predefiniti E1, E2 ed E3: prima e dopo ogni test
+ * la riempie con gli edifici predefiniti E, E1 ed E2: prima e dopo ogni test
  * sono tolte solo le righe aggiunte dai test.
  *
  * Casi di test: UTC37.1–UTC37.6 (modello della lezione 18).
@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 public class DepositoEdificiJdbcTest {
 
     /** @brief Toglie gli edifici aggiunti dai test, lasciando quelli di schema.sql. */
-    private static final String TOGLI_AGGIUNTI = "DELETE FROM edificio WHERE codice NOT IN ('E1', 'E2', 'E3')";
+    private static final String TOGLI_AGGIUNTI = "DELETE FROM edificio WHERE codice NOT IN ('E', 'E1', 'E2')";
 
     private Database database;
     private DepositoEdificiJdbc deposito;
@@ -105,7 +105,7 @@ public class DepositoEdificiJdbcTest {
      * @par Input
      * edifici "a9" e "F1" aggiunti alla tabella.
      * @par Oracle
-     * a9, E1, E2, E3, F1.
+     * a9, E, E1, E2, F1.
      */
     @Test
     public void testOrdinePerCodice() throws PersistenzaException {

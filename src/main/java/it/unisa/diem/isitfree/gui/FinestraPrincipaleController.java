@@ -2,24 +2,30 @@
  * @file FinestraPrincipaleController.java
  * @brief Definisce la classe FinestraPrincipaleController.
  * @author Martina Magliulo
- * @date 13 dicembre 2026
- * @version 1.3
+ * @date 14 dicembre 2026
+ * @version 1.4
  */
 package it.unisa.diem.isitfree.gui;
 
+import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.CriteriAule;
 import it.unisa.diem.isitfree.dominio.CriteriDocenti;
 import it.unisa.diem.isitfree.dominio.FiltroPrenotazioni;
+import it.unisa.diem.isitfree.notifiche.EsitoInvio;
 import it.unisa.diem.isitfree.servizi.GestoreAule;
 import it.unisa.diem.isitfree.servizi.GestoreDocenti;
 import it.unisa.diem.isitfree.servizi.GestorePrenotazioni;
+import java.util.Map;
+import javafx.animation.Animation;
 import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.beans.binding.DoubleBinding;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -103,6 +109,16 @@ public class FinestraPrincipaleController {
 
     /** @brief Classe di stile della voce di menu attiva. */
     private static final String ATTIVA = "attiva";
+
+    /** @brief Intervallo del controllo periodico delle indisponibilità scadute (FI1.27). */
+    private static final Duration INTERVALLO_SCADENZE = Duration.seconds(60);
+
+    /** @brief Titolo dell'avviso quando un'aula torna automaticamente disponibile. */
+    private static final String TITOLO_AULA_DISPONIBILE = "Aula nuovamente disponibile";
+
+    /** @brief Testo dell'avviso quando un'aula torna automaticamente disponibile. */
+    private static final String TESTO_AULA_DISPONIBILE =
+            "%s · %s è tornata automaticamente disponibile.";
 
     @FXML
     private AuleController auleController;
@@ -204,6 +220,10 @@ public class FinestraPrincipaleController {
     private final DoubleProperty compressione = new SimpleDoubleProperty(0);
     /** @brief Animazione del menu in corso, `null` se non ce n'è mai stata una. */
     private Timeline animazioneMenu;
+    /** @brief Controllo periodico delle indisponibilità temporanee scadute (FI1.27). */
+    private Timeline controlloScadenze;
+    /** @brief `true` mentre è in corso la verifica in sottofondo delle scadenze. */
+    private boolean scadenzeInCorso;
 
     /**
      * @brief Prepara la finestra: mostra la sezione Aule e collega gli aggiornamenti dei contatori.
@@ -257,10 +277,62 @@ public class FinestraPrincipaleController {
         this.gestoreAule = gestoreAule;
         this.gestoreDocenti = gestoreDocenti;
         this.gestorePrenotazioni = gestorePrenotazioni;
-        auleController.collega(gestoreAule);
+        auleController.collega(gestoreAule, gestorePrenotazioni);
         docentiController.collega(gestoreDocenti, gestorePrenotazioni);
         prenotazioniController.collega(gestorePrenotazioni, gestoreAule, gestoreDocenti);
         mostraAule();
+        avviaControlloScadenze();
+    }
+
+    /**
+     * @brief Esegue subito il controllo delle indisponibilità scadute e lo ripete periodicamente (FI1.27).
+     */
+    private void avviaControlloScadenze() {
+        controllaScadenzeIndisponibilita();
+        if (controlloScadenze != null) {
+            controlloScadenze.stop();
+        }
+        controlloScadenze = new Timeline(
+                new KeyFrame(INTERVALLO_SCADENZE, e -> controllaScadenzeIndisponibilita()));
+        controlloScadenze.setCycleCount(Animation.INDEFINITE);
+        controlloScadenze.play();
+    }
+
+    /**
+     * @brief Se esistono aule con indisponibilità scaduta, le ripristina in sottofondo e notifica i docenti (FI1.27, FI6.20).
+     */
+    private void controllaScadenzeIndisponibilita() {
+        if (gestoreAule == null || scadenzeInCorso || !gestoreAule.hasIndisponibilitaScadute()) {
+            return;
+        }
+        scadenzeInCorso = true;
+        Task<Map<Aula, EsitoInvio>> compito = new Task<Map<Aula, EsitoInvio>>() {
+            @Override
+            protected Map<Aula, EsitoInvio> call() throws Exception {
+                return gestoreAule.verificaScadenzeIndisponibilita();
+            }
+        };
+        compito.setOnSucceeded(e -> {
+            scadenzeInCorso = false;
+            Map<Aula, EsitoInvio> ripristinate = compito.getValue();
+            if (ripristinate == null || ripristinate.isEmpty()) {
+                return;
+            }
+            auleController.aggiornaElenco();
+            prenotazioniController.aggiornaElenco();
+            aggiornaContatori();
+            for (Map.Entry<Aula, EsitoInvio> voce : ripristinate.entrySet()) {
+                Aula aula = voce.getKey();
+                Dialoghi.avviso(TITOLO_AULA_DISPONIBILE,
+                        String.format(TESTO_AULA_DISPONIBILE, aula.getCodice(), aula.getNome()));
+                final EsitoInvio esito = voce.getValue();
+                Platform.runLater(() -> Dialoghi.esitoInvio(esito));
+            }
+        });
+        compito.setOnFailed(e -> scadenzeInCorso = false);
+        Thread thread = new Thread(compito, "isitfree-scadenze-indisponibilita");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /**

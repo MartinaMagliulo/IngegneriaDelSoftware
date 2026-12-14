@@ -2,8 +2,8 @@
  * @file Archivio.java
  * @brief Definisce la classe Archivio.
  * @author Massimiliano Spadoni
- * @date 10 dicembre 2026
- * @version 1.1
+ * @date 14 dicembre 2026
+ * @version 1.2
  */
 package it.unisa.diem.isitfree.dominio;
 
@@ -459,15 +459,19 @@ public class Archivio {
     }
 
     /**
-     * @brief Trova le aule senza prenotazioni in un intervallo (FI3.1).
+     * @brief Trova le aule disponibili e senza prenotazioni in un intervallo (FI3.1, FI1.26).
+     *
+     * Le aule con un periodo di indisponibilità temporanea che comprende la
+     * data dell'intervallo sono escluse.
      *
      * @pre `intervallo != null`
      * @post L'archivio non è modificato.
      *
      * @param[in] intervallo Data e fascia oraria richieste.
-     * @return Le aule che non hanno prenotazioni sovrapposte a `intervallo`
-     *         (FI3.14), nello stesso ordine di getAule().
+     * @return Le aule disponibili nella data richiesta e prive di prenotazioni
+     *         sovrapposte a `intervallo` (FI3.14), nello stesso ordine di getAule().
      * @see Intervallo#siSovrappone(Intervallo)
+     * @see Aula#isIndisponibileIn(LocalDate)
      * @see CriteriAule#soddisfa(Aula)
      */
     public List<Aula> auleLibere(Intervallo intervallo) {
@@ -477,9 +481,10 @@ public class Archivio {
                 occupate.add(p.getAula());
             }
         }
+        LocalDate data = intervallo.getData();
         List<Aula> libere = new ArrayList<>();
         for (Aula aula : getAule()) {
-            if (!occupate.contains(aula)) {
+            if (!occupate.contains(aula) && !aula.isIndisponibileIn(data)) {
                 libere.add(aula);
             }
         }

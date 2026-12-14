@@ -11,9 +11,14 @@ import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.supporto.DatiDiProva;
 import it.unisa.diem.isitfree.supporto.PostaFinta;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -466,5 +471,58 @@ public class ServizioNotificheTest {
         EsitoInvio esito = servizio.inviaAvvisoStrumentazione(avviso);
         assertEquals(Collections.singletonList(ROSSI), esito.getNonRaggiunti());
         assertEquals(Collections.singletonList(BIANCHI), esito.getRaggiunti());
+    }
+
+    // ----------------------------- cancellazione aula e indisponibilità (UC3, UC19)
+
+    /**
+     * @brief UTC27.19 Test ServizioNotifiche – Notifica di cancellazione per «Aula Cancellata» (UC3, FI6.18).
+     */
+    @Test
+    public void testNotificaCancellazioneAula() {
+        Prenotazione passata = DatiDiProva.prenotazione(magna, rossi, DatiDiProva.passato(2, "09:00", "11:00"));
+        Prenotazione futuraBianchi = DatiDiProva.prenotazione(magna, bianchi,
+                DatiDiProva.futuro(6, "14:00", "16:00"));
+        EsitoInvio esito = servizio.notificaCancellazioneAula(
+                Arrays.asList(passata, futura, futuraBianchi));
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), posta.getDestinatari());
+        assertEquals(Arrays.asList(BIANCHI, ROSSI), esito.getRaggiunti());
+        assertTrue(posta.getInviati().get(0).getCorpo().contains("Aula Cancellata"));
+        assertTrue(posta.getInviati().get(1).getCorpo().contains("Aula Cancellata"));
+        assertFalse(posta.getInviati().get(1).getCorpo().contains("07/12/2026"));
+    }
+
+    /**
+     * @brief UTC27.20 Test ServizioNotifiche – Notifica automatica di indisponibilità temporanea (UC19, FI6.19).
+     */
+    @Test
+    public void testNotificaIndisponibilitaAula() throws Exception {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 20));
+        Prenotazione passata = DatiDiProva.prenotazione(magna, bianchi, DatiDiProva.passato(2, "09:00", "11:00"));
+        EsitoInvio esito = servizio.notificaIndisponibilitaAula(
+                magna, periodo, Arrays.asList(passata, futura));
+        assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
+        assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
+        String corpo = posta.getInviati().get(0).getCorpo();
+        assertTrue(corpo.contains("Aula non disponibile tra 14/12/2026 e 20/12/2026"));
+        assertTrue(corpo.contains("timeout"));
+    }
+
+    /**
+     * @brief UTC27.21 Test ServizioNotifiche – Notifica di ritorno alla disponibilità alla scadenza: include i docenti con prenotazioni ricadute nel periodo scaduto (UC19, FI6.20).
+     */
+    @Test
+    public void testNotificaAulaDisponibileAllaScadenza() throws Exception {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 16));
+        Clock dopoScadenza = Clock.fixed(Instant.parse("2026-12-17T08:00:00Z"), ZoneOffset.UTC);
+        ServizioNotifiche servizioDopo = new ServizioNotifiche(posta, new CompositoreMessaggi(), dopoScadenza);
+        Prenotazione vecchia = DatiDiProva.prenotazione(magna, bianchi, DatiDiProva.passato(2, "09:00", "11:00"));
+        EsitoInvio esito = servizioDopo.notificaAulaDisponibile(
+                magna, periodo, Arrays.asList(vecchia, futura));
+        assertEquals(Collections.singletonList(ROSSI), posta.getDestinatari());
+        assertEquals(Collections.singletonList(ROSSI), esito.getRaggiunti());
+        assertTrue(posta.getInviati().get(0).getCorpo().contains("tornata nuovamente disponibile"));
     }
 }

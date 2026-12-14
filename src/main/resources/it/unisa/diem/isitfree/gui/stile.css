@@ -203,6 +203,20 @@
     -fx-border-color: #7A1810;
 }
 
+.bottone-successo {
+    -fx-background-color: #15803D;
+    -fx-border-color: #15803D;
+    -fx-text-fill: #FFFFFF;
+}
+
+.bottone-successo:hover {
+    -fx-background-color: #166534;
+}
+
+.bottone-successo:focus-visible {
+    -fx-border-color: #14532D;
+}
+
 .bottone-con-icona {
     -fx-padding: 0 16 0 12;
 }
@@ -2397,4 +2411,17 @@
 
 .bottone-azione.attenuato {
     -fx-opacity: 0.4;
+}
+
+/* Etichetta di stato per aule temporaneamente indisponibili e prenotazioni in timeout. */
+.badge-indisponibile {
+    -fx-background-color: #FFFAEB;
+    -fx-background-radius: 4;
+    -fx-border-color: #FEDF89;
+    -fx-border-radius: 4;
+    -fx-border-width: 1;
+    -fx-padding: 1 6 1 6;
+    -fx-font-size: 11px;
+    -fx-font-family: "Segoe UI Semibold";
+    -fx-text-fill: #B54708;
 }

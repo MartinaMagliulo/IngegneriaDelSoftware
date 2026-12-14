@@ -14,6 +14,7 @@ import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Docente;
 import it.unisa.diem.isitfree.dominio.Dotazione;
 import it.unisa.diem.isitfree.dominio.Edificio;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.dominio.Prenotazione;
 import it.unisa.diem.isitfree.notifiche.AvvisoStrumentazione;
 import it.unisa.diem.isitfree.notifiche.CompositoreMessaggi;
@@ -24,6 +25,10 @@ import it.unisa.diem.isitfree.persistenza.PersistenzaException;
 import it.unisa.diem.isitfree.supporto.DatiDiProva;
 import it.unisa.diem.isitfree.supporto.DepositoAuleInMemoria;
 import it.unisa.diem.isitfree.supporto.PostaFinta;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -845,5 +850,140 @@ public class GestoreAuleTest {
         assertThrows(UnsupportedOperationException.class, () -> edifici.remove(0));
         assertEquals("E2", gestore.trovaEdificio(" e2 ").get().getCodice());
         assertFalse(gestore.trovaEdificio("Z9").isPresent());
+    }
+
+    // ----------------------------------------- indisponibilità temporanea (UC19)
+
+    /**
+     * @brief UTC33.34 Test GestoreAule – prenotazioniDi() restituisce le prenotazioni dell'aula (FI1.24).
+     */
+    @Test
+    public void testPrenotazioniDiAula() {
+        assertEquals(3, gestore.prenotazioniDi(magna).size());
+        assertEquals(1, gestore.prenotazioniDi(laboratorio).size());
+        assertTrue(gestore.prenotazioniDi(seminari).isEmpty());
+    }
+
+    /**
+     * @brief UTC33.35 Test GestoreAule – Impostazione indisponibilità temporanea: salva, non cancella prenotazioni e invia e-mail con timeout (UC19, FI1.26, FI6.19).
+     */
+    @Test
+    public void testImpostaIndisponibilita() throws Exception {
+        LocalDate inizio = DatiDiProva.OGGI.plusDays(1);
+        LocalDate fine = DatiDiProva.OGGI.plusDays(10);
+        EsitoInvio esito = gestore.impostaIndisponibilita(magna, inizio, fine);
+        assertEquals(new PeriodoIndisponibilita(inizio, fine), magna.getIndisponibilita().get());
+        assertEquals(new PeriodoIndisponibilita(inizio, fine),
+                deposito.trova("E2-001").get().getIndisponibilita().get());
+        assertEquals(3, archivio.prenotazioniDi(magna).size());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), posta.getDestinatari());
+        String corpoRossi = posta.getInviati().get(1).getCorpo();
+        assertTrue(corpoRossi.contains("Aula non disponibile tra 10/12/2026 e 19/12/2026"));
+        assertTrue(corpoRossi.contains("non sono state cancellate"));
+        assertTrue(corpoRossi.contains("timeout"));
+    }
+
+    /**
+     * @brief UTC33.36 Test GestoreAule – Modifica (prolungamento) del periodo di indisponibilità: accetta la data di inizio originaria già trascorsa e rinvia e-mail (UC19, FI1.29, FI6.19).
+     */
+    @Test
+    public void testModificaPeriodoIndisponibilita() throws Exception {
+        LocalDate inizioPrecedente = DatiDiProva.OGGI.minusDays(1);
+        LocalDate finePrecedente = DatiDiProva.OGGI.plusDays(3);
+        PeriodoIndisponibilita attivo = new PeriodoIndisponibilita(inizioPrecedente, finePrecedente);
+        magna.aggiornaDa(magna.conIndisponibilita(attivo));
+        deposito.aggiorna(magna);
+
+        LocalDate nuovaFine = DatiDiProva.OGGI.plusDays(12);
+        EsitoInvio esito = gestore.impostaIndisponibilita(magna, inizioPrecedente, nuovaFine);
+        assertEquals(new PeriodoIndisponibilita(inizioPrecedente, nuovaFine),
+                magna.getIndisponibilita().get());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
+        assertTrue(posta.getInviati().get(0).getCorpo()
+                .contains("Aula non disponibile tra 08/12/2026 e 21/12/2026"));
+    }
+
+    /**
+     * @brief UTC33.37 Test GestoreAule – Date non valide per indisponibilità rifiutate senza modifiche né e-mail.
+     */
+    @Test
+    public void testImpostaIndisponibilitaDateNonValide() {
+        DatiNonValidiException passata = assertThrows(DatiNonValidiException.class,
+                () -> gestore.impostaIndisponibilita(magna,
+                        DatiDiProva.OGGI.minusDays(2), DatiDiProva.OGGI.minusDays(1)));
+        assertTrue(passata.getErrori().containsKey(PeriodoIndisponibilita.CAMPO_DATA_INIZIO));
+        assertTrue(passata.getErrori().containsKey(PeriodoIndisponibilita.CAMPO_DATA_FINE));
+        assertFalse(magna.getIndisponibilita().isPresent());
+        assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    /**
+     * @brief UTC33.38 Test GestoreAule – Ripristino anticipato manuale (UC19, FI1.28, FI6.20).
+     */
+    @Test
+    public void testRendiDisponibileAnticipato() throws Exception {
+        gestore.impostaIndisponibilita(magna, DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(10));
+        int inviatePrima = posta.getInviati().size();
+
+        EsitoInvio esito = gestore.rendiDisponibile(magna);
+        assertFalse(magna.getIndisponibilita().isPresent());
+        assertFalse(deposito.trova("E2-001").get().getIndisponibilita().isPresent());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()), esito.getRaggiunti());
+        assertEquals(inviatePrima + 2, posta.getInviati().size());
+        assertTrue(posta.getInviati().get(inviatePrima).getCorpo()
+                .contains("tornata nuovamente disponibile"));
+    }
+
+    /**
+     * @brief UTC33.39 Test GestoreAule – Ripristino manuale su aula già disponibile rifiutato.
+     */
+    @Test
+    public void testRendiDisponibileAulaGiaDisponibile() {
+        assertThrows(OperazioneNonConsentitaException.class, () -> gestore.rendiDisponibile(magna));
+        assertTrue(posta.getRicevuti().isEmpty());
+    }
+
+    /**
+     * @brief UTC33.40 Test GestoreAule – Scadenza automatica dell'indisponibilità e invio automatico delle e-mail (UC19, FI1.27, FI6.20).
+     */
+    @Test
+    public void testVerificaScadenzeIndisponibilita() throws Exception {
+        gestore.impostaIndisponibilita(magna, DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(6));
+        assertFalse(gestore.hasIndisponibilitaScadute());
+        assertTrue(gestore.verificaScadenzeIndisponibilita().isEmpty());
+
+        Clock dopoScadenza = Clock.fixed(Instant.parse("2026-12-16T08:00:00Z"), ZoneOffset.UTC);
+        ServizioNotifiche notificheDopo = new ServizioNotifiche(posta, new CompositoreMessaggi(), dopoScadenza);
+        GestoreAule gestoreDopo = new GestoreAule(archivio, gestore.getEdifici(), deposito,
+                notificheDopo, dopoScadenza);
+        int inviatePrima = posta.getInviati().size();
+
+        assertTrue(gestoreDopo.hasIndisponibilitaScadute());
+        Map<Aula, EsitoInvio> ripristinate = gestoreDopo.verificaScadenzeIndisponibilita();
+        assertEquals(1, ripristinate.size());
+        assertTrue(ripristinate.containsKey(magna));
+        assertFalse(magna.getIndisponibilita().isPresent());
+        assertFalse(deposito.trova("E2-001").get().getIndisponibilita().isPresent());
+        assertEquals(Arrays.asList(bianchi.getEmail(), rossi.getEmail()),
+                ripristinate.get(magna).getRaggiunti());
+        assertEquals(inviatePrima + 2, posta.getInviati().size());
+        assertTrue(posta.getInviati().get(inviatePrima).getCorpo()
+                .contains("tornata nuovamente disponibile"));
+    }
+
+    /**
+     * @brief UTC33.41 Test GestoreAule – Modifica anagrafica dell'aula preserva l'indisponibilità attiva.
+     */
+    @Test
+    public void testModificaPreservaIndisponibilita() throws Exception {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                DatiDiProva.OGGI, DatiDiProva.OGGI.plusDays(5));
+        gestore.impostaIndisponibilita(magna, periodo.getDataInizio(), periodo.getDataFine());
+
+        gestore.modifica(magna, "Aula Magna Nuova", "E2", 0, 280,
+                dotazioni(Dotazione.PROIETTORE, Dotazione.IMPIANTO_AUDIO));
+        assertEquals(periodo, magna.getIndisponibilita().get());
+        assertEquals(periodo, deposito.trova("E2-001").get().getIndisponibilita().get());
     }
 }

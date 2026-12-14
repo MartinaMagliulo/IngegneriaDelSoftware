@@ -12,7 +12,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import it.unisa.diem.isitfree.dominio.Aula;
 import it.unisa.diem.isitfree.dominio.DatiNonValidiException;
 import it.unisa.diem.isitfree.dominio.Dotazione;
+import it.unisa.diem.isitfree.dominio.PeriodoIndisponibilita;
 import it.unisa.diem.isitfree.persistenza.PersistenzaException;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -300,5 +302,49 @@ public class DepositoAuleJdbcTest {
                 () -> deposito.caricaTutte());
 
         assertTrue(eccezione.getCause() instanceof DatiNonValidiException);
+    }
+
+    /**
+     * @brief UTC19.11 Test DepositoAuleJdbc – Persistenza, aggiornamento e rimozione del periodo di indisponibilità (FI1.26).
+     */
+    @Test
+    public void testIndisponibilitaSalvaAggiornaERimuove()
+            throws DatiNonValidiException, PersistenzaException {
+        PeriodoIndisponibilita p1 = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 20));
+        PeriodoIndisponibilita p2 = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 24));
+        Aula conPeriodo = aulaConDotazioni.conIndisponibilita(p1);
+        deposito.inserisci(conPeriodo);
+
+        Aula letta = deposito.caricaTutte().get(0);
+        assertEquals(p1, letta.getIndisponibilita().get());
+
+        deposito.aggiorna(letta.conIndisponibilita(p2));
+        assertEquals(p2, deposito.caricaTutte().get(0).getIndisponibilita().get());
+
+        deposito.aggiorna(letta.conIndisponibilita(null));
+        assertFalse(deposito.caricaTutte().get(0).getIndisponibilita().isPresent());
+    }
+
+    /**
+     * @brief UTC19.12 Test DepositoAuleJdbc – Indisponibilità corrotta nel database.
+     */
+    @Test
+    public void testCaricaTutteIndisponibilitaNonValida() throws PersistenzaException {
+        DatabaseDiProva.esegui(database, "ALTER TABLE aula DROP CONSTRAINT IF EXISTS aula_indisponibilita_valida");
+        try {
+            DatabaseDiProva.esegui(database, "INSERT INTO aula (codice, nome, edificio, piano, capienza, "
+                    + "indisponibile_dal, indisponibile_al) VALUES ('E9-002', 'Aula Corrotta', 'E1', 0, 10, "
+                    + "'2026-12-20', '2026-12-15')");
+            PersistenzaException e = assertThrows(PersistenzaException.class, () -> deposito.caricaTutte());
+            assertTrue(e.getCause() instanceof DatiNonValidiException);
+        } finally {
+            DatabaseDiProva.esegui(database, "DELETE FROM aula WHERE codice = 'E9-002'");
+            DatabaseDiProva.esegui(database, "ALTER TABLE aula ADD CONSTRAINT aula_indisponibilita_valida CHECK ("
+                    + "(indisponibile_dal IS NULL AND indisponibile_al IS NULL) "
+                    + "OR (indisponibile_dal IS NOT NULL AND indisponibile_al IS NOT NULL "
+                    + "AND indisponibile_al >= indisponibile_dal))");
+        }
     }
 }

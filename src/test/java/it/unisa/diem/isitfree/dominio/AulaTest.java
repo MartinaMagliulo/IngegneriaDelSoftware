@@ -8,6 +8,7 @@
 package it.unisa.diem.isitfree.dominio;
 
 import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Set;
@@ -589,5 +590,37 @@ public class AulaTest {
     public void testOmonimaDiSeStessa() throws DatiNonValidiException {
         assertFalse(aula.omonimaDi(aula));
         assertFalse(aula.omonimaDi(new Aula("a1", "Aula Magna", "Edificio E", 2, 50, dotazioni)));
+    }
+
+    /**
+     * @brief UTC9.32 Test Aula – Indisponibilità temporanea: costruzione e verifica su date (FI1.26).
+     */
+    @Test
+    public void testIndisponibilitaTemporanea() throws DatiNonValidiException {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 20));
+        assertFalse(aula.getIndisponibilita().isPresent());
+        assertFalse(aula.isIndisponibileIn(LocalDate.of(2026, 12, 17)));
+        Aula conPeriodo = new Aula("A1", "Aula Magna", "Edificio E", 1, 100, dotazioni, periodo);
+        assertEquals(periodo, conPeriodo.getIndisponibilita().get());
+        assertTrue(conPeriodo.isIndisponibileIn(LocalDate.of(2026, 12, 15)));
+        assertTrue(conPeriodo.isIndisponibileIn(LocalDate.of(2026, 12, 20)));
+        assertFalse(conPeriodo.isIndisponibileIn(LocalDate.of(2026, 12, 21)));
+    }
+
+    /**
+     * @brief UTC9.33 Test Aula – conIndisponibilita() non modifica l'originale e aggiornaDa() copia il periodo.
+     */
+    @Test
+    public void testConIndisponibilitaEAggiornaDa() throws DatiNonValidiException {
+        PeriodoIndisponibilita periodo = new PeriodoIndisponibilita(
+                LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 18));
+        Aula candidata = aula.conIndisponibilita(periodo);
+        assertFalse(aula.getIndisponibilita().isPresent());
+        assertEquals(periodo, candidata.getIndisponibilita().get());
+        aula.aggiornaDa(candidata);
+        assertEquals(periodo, aula.getIndisponibilita().get());
+        aula.aggiornaDa(aula.conIndisponibilita(null));
+        assertFalse(aula.getIndisponibilita().isPresent());
     }
 }

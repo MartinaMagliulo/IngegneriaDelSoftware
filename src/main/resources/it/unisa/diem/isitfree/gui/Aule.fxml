@@ -129,6 +129,15 @@
                         </StackPane>
                     </graphic>
                 </Button>
+                <Button fx:id="indisponibilita" text="Indisponibilità" onAction="#onIndisponibilita" mnemonicParsing="false"
+                        styleClass="bottone, bottone-piccolo">
+                    <graphic>
+                        <StackPane styleClass="icona-14">
+                            <SVGPath styleClass="tratto, tratto-ambra"
+                                     content="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M12 7v5l3 2"/>
+                        </StackPane>
+                    </graphic>
+                </Button>
                 <Button fx:id="elimina" text="Elimina" onAction="#onElimina" mnemonicParsing="false"
                         styleClass="bottone, bottone-piccolo, bottone-testo-rosso">
                     <graphic>
@@ -153,7 +162,7 @@
                                  sortable="false" reorderable="false"/>
                     <TableColumn fx:id="colonnaTabStrumentazione" text="Strumentazione" minWidth="176" prefWidth="176"
                                  maxWidth="176" sortable="false" reorderable="false" styleClass="colonna-senza-bordo"/>
-                    <TableColumn fx:id="colonnaTabAzioni" text="Azioni" minWidth="96" prefWidth="96" maxWidth="96"
+                    <TableColumn fx:id="colonnaTabAzioni" text="Azioni" minWidth="124" prefWidth="124" maxWidth="124"
                                  sortable="false" reorderable="false" styleClass="colonna-azioni"/>
                 </columns>
                 <columnResizePolicy>

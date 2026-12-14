@@ -83,16 +83,18 @@ public class DepositoEdificiJdbcTest {
      * @par Input
      * database appena preparato.
      * @par Oracle
-     * E1 (4 piani dal -1), E2 (3 piani dal -1), E3 (3 piani dallo 0), in quest'ordine.
+     * E (3 piani dallo 0), E1 (4 piani dal -1), E2 (3 piani dal -1), in quest'ordine.
      */
     @Test
     public void testEdificiPredefiniti() throws PersistenzaException {
         List<Edificio> edifici = deposito.caricaTutti();
-        assertEquals(Arrays.asList("E1", "E2"), codici(edifici));
-        assertEquals(4, edifici.get(0).getNumeroPiani());
-        assertEquals(-1, edifici.get(0).getPianoMinimo());
-        assertEquals(3, edifici.get(1).getNumeroPiani());
+        assertEquals(Arrays.asList("E", "E1", "E2"), codici(edifici));
+        assertEquals(3, edifici.get(0).getNumeroPiani());
+        assertEquals(0, edifici.get(0).getPianoMinimo());
+        assertEquals(4, edifici.get(1).getNumeroPiani());
         assertEquals(-1, edifici.get(1).getPianoMinimo());
+        assertEquals(3, edifici.get(2).getNumeroPiani());
+        assertEquals(-1, edifici.get(2).getPianoMinimo());
     }
 
     /**
@@ -109,7 +111,7 @@ public class DepositoEdificiJdbcTest {
     public void testOrdinePerCodice() throws PersistenzaException {
         DatabaseDiProva.esegui(database, "INSERT INTO edificio (codice, numero_piani, piano_minimo) VALUES "
                 + "('F1', 2, 0), ('a9', 1, 0)");
-        assertEquals(Arrays.asList("a9", "E1", "E2", "F1"), codici(deposito.caricaTutti()));
+        assertEquals(Arrays.asList("a9", "E", "E1", "E2", "F1"), codici(deposito.caricaTutti()));
     }
 
     /**
@@ -127,7 +129,7 @@ public class DepositoEdificiJdbcTest {
     public void testEdificioSenzaPianiRifiutato() throws PersistenzaException {
         assertThrows(PersistenzaException.class, () -> DatabaseDiProva.esegui(database,
                 "INSERT INTO edificio (codice, numero_piani, piano_minimo) VALUES ('Z1', 0, 0)"));
-        assertEquals(2, deposito.caricaTutti().size());
+        assertEquals(3, deposito.caricaTutti().size());
     }
 
     /**
@@ -161,7 +163,7 @@ public class DepositoEdificiJdbcTest {
     @Test
     public void testSchemaRipetuto() throws PersistenzaException {
         database.preparaSchema();
-        assertEquals(Arrays.asList("E1", "E2"), codici(deposito.caricaTutti()));
+        assertEquals(Arrays.asList("E", "E1", "E2"), codici(deposito.caricaTutti()));
     }
 
     /**
